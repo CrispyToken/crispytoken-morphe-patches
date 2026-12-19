@@ -1,0 +1,111 @@
+package app.crispytoken.patches.redcon
+
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.fieldAccess
+import app.morphe.patcher.methodCall
+import app.morphe.patcher.opcode
+import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.Opcode
+
+/**
+ * Fingerprints for REDCON (net.hexage.redcon) v2.2.0.
+ *
+ * NOTE: REDCON is heavily obfuscated (single-letter classes/methods/fields). Because the game is
+ * stable and these patches are version-pinned to 2.2.0, the fingerprints target the exact dex
+ * names verified against the smali of that build:
+ *
+ *  - `o3/p1`  : player/campaign state. Its `int` fields are offsets into the global state arena
+ *               (`c1/a.s`). Field `d` is the premium/flags word, `e`/`f` are currencies,
+ *               `h` is the level, `k`/`m` are bitfields.
+ *  - `c1/a`   : state-arena accessor. `s(I)I` reads, `K(II)V` ORs bits in (checksum-safe).
+ *  - `q3/b`   : campaign/save manager. `c0` holds the `o3/p1`; `E()I` is the premium-tier getter.
+ *  - `o3/m1`  : an item/upgrade definition. `e(Lo3/p1;)Z` is the availability gate.
+ *
+ * The premium tiers (REDCON 1/2/3, IAP products "tier1"/"tier2"/"tier3") are stored as the low
+ * three bits of `o3/p1.d`. Every content gate checks `(arena[d] & requiredMask) == requiredMask`,
+ * so OR-ing `0b111` into `d` unlocks all premium content.
+ */
+
+/**
+ * `o3/m1.e(Lo3/p1;)Z` — item/upgrade availability gate.
+ *
+ * Smali (verified):
+ *  iget v0, p1, Lo3/p1;->h:I      ; level offset
+ *  invoke-static {v0}, Lc1/a;->s(I)I
+ *  iget p1, p1, Lo3/p1;->d:I      ; premium offset
+ *  invoke-static {p1}, Lc1/a;->s(I)I
+ *  ... (arena[flags] & required) == required ...
+ *
+ * Matches the single `e` method of `o3/m1` (the only one returning Z with an `o3/p1` param).
+ */
+object ItemAvailabilityFingerprint : Fingerprint(
+    definingClass = "Lo3/m1;",
+    name = "e",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "Z",
+    parameters = listOf("Lo3/p1;"),
+    filters = listOf(
+        // Reads the level and the premium word through the arena accessor.
+        methodCall(definingClass = "Lc1/a;", name = "s"),
+        // Reads int fields (o3/p1->h level and o3/p1->d premium) via plain `iget`.
+        fieldAccess(opcode = Opcode.IGET, type = "I"),
+    ),
+)
+
+/**
+ * `q3/b.E()I` — premium-tier getter: `32 - numberOfLeadingZeros(arena[c0.d] & 7)`.
+ *
+ * Called during campaign/scene setup (e.g. the UI builder checks `E() == 0`), so hooking it sets
+ * the premium bits before the campaign UI evaluates its lock states.
+ *
+ * Smali (verified): reads `this.c0` (o3/p1), then `c0.d`, calls `c1/a.s`, masks `& 7`,
+ * calls `Integer.numberOfLeadingZeros`, `rsub-int 0x20`.
+ */
+object PremiumTierFingerprint : Fingerprint(
+    definingClass = "Lq3/b;",
+    name = "E",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "I",
+    parameters = emptyList(),
+    filters = listOf(
+        // iget-object of the o3/p1 player-state field declared in this class (c0).
+        fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = "this", type = "Lo3/p1;"),
+        methodCall(definingClass = "Lc1/a;", name = "s"),
+        methodCall(definingClass = "Ljava/lang/Integer;", name = "numberOfLeadingZeros"),
+    ),
+)
+
+/**
+ * `c1/a.l(MainActivity, PackageManager, PackageInfo)V` — the installer/signature collector.
+ *
+ * Called exactly once, from `mojo/Toolkit.startDeferred()` (smali line ~935), *before* the
+ * anti-tamper gate in the same method reads the fields it writes (~line 1204). It records:
+ *  - `c1/a.w` (Z)      : a time-window flag (`now < epoch+3/5 days`, long expired),
+ *  - `c1/a.x` (String) : `PackageManager.getInstallerPackageName(...)`,
+ *  - `c1/a.y` (String) : hex MD5 of the APK signing certificate (`mojo.Platform.Y`).
+ *
+ * The gate then (1) silently `Activity.finish()`es unless `c1/a.y` equals HEXAGE's cert MD5
+ * `719ed6613f886cd052eb298dac3d80be`, and (2) shows "This app requires installation from Google
+ * Play." unless `c1/a.w` is true or the installer starts with `com.android`/`com.google`.
+ * These three fields are written ONLY here and read ONLY by that gate, so stubbing this method
+ * to force `w = true` and `y = <HEXAGE md5>` neutralizes both checks for re-signed builds.
+ *
+ * Filter: the unique `PackageManager.getInstallerPackageName` call inside the method.
+ */
+object InstallerGateFingerprint : Fingerprint(
+    definingClass = "Lc1/a;",
+    name = "l",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
+    returnType = "V",
+    parameters = listOf(
+        "Lnet/hexage/redcon/MainActivity;",
+        "Landroid/content/pm/PackageManager;",
+        "Landroid/content/pm/PackageInfo;",
+    ),
+    filters = listOf(
+        methodCall(
+            definingClass = "Landroid/content/pm/PackageManager;",
+            name = "getInstallerPackageName",
+        ),
+    ),
+)

@@ -1,0 +1,60 @@
+{
+  "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
+  "version": "1.0.0",
+  "patches": [
+    {
+      "name": "Disable install/signature gate (required for sideload)",
+      "description": "REDCON silently force-closes on launch unless the APK is signed with HEXAGE's certificate AND installed from the Play Store (anti-tamper gate in mojo.Toolkit). This stubs the installer/signature collector (c1/a.l) so the gate always passes and a Morphe-signed build runs. Harmless on legitimate installs; keep it enabled for any sideloaded build.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "net.hexage.redcon",
+          "name": "REDCON",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#BC2024",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "2.2.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Max premium (REDCON 1 + 2 + 3)",
+      "description": "Unlocks all three premium tiers: the full campaign, alternative fortress layouts, and every premium weapon and defense (SIRIUS, HYPERION, TARTARUS, Laser Defense, Nuclear Reactor, Tactical Nuke ICBM, Scrambler, Advanced Kinetic Shield). In-memory hook; does not modify the save file.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "net.hexage.redcon",
+          "name": "REDCON",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#BC2024",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "2.2.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    }
+  ]
+}

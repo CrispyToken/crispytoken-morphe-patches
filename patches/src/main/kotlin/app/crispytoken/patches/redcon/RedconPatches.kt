@@ -144,3 +144,44 @@ val frozenCreditsPatch = patch(
         )
     }
 }
+
+/**
+ * Pins the player's level to the game's maximum (60), unlocking every level-gated item.
+ *
+ * Level lives in the state arena at the offset in `o3/p1.h`. The equipment availability gate
+ * `o3/m1.e(Lo3/p1;)Z` requires `arena[level] >= item.requiredLevel` (plus the premium mask, which
+ * the Max premium patch covers). Level is derived from accumulated experience via the threshold
+ * array `o3/q1.e` (an `int[61]`, levels 0–60) and hard-caps at 60 in `o3/p1.b(I)Z`.
+ *
+ * Like the credits patch, this re-writes the value every frame at the top of
+ * `mojo/GameLoop.nextFrame(J)V` through the state singleton `q3/b.j0.c0` (null-guarded), so the
+ * level can never fall. 60 is the hard maximum, so this is a fixed pin with no option. In-memory
+ * only; the save file is never modified.
+ */
+val maxLevelPatch = patch(
+    name = "Max level (unlock all equipment)",
+    description = "Pins your player level to 60 — the game's maximum — every frame, so every " +
+        "level-gated weapon, defense and upgrade is unlocked. Pair with Max premium for the " +
+        "premium-gated items. In-memory hook; does not modify the save file.",
+    default = false,
+) {
+    compatibleWith(COMPATIBILITY_REDCON)
+
+    execute {
+        applyInstallGateBypass()
+
+        GameLoopNextFrameFingerprint.method.addInstructions(
+            0,
+            """
+                sget-object t0, Lq3/b;->j0:Lq3/b;
+                if-eqz t0, :crispyPinLevelSkip
+                iget-object t0, t0, Lq3/b;->c0:Lo3/p1;
+                if-eqz t0, :crispyPinLevelSkip
+                iget t0, t0, Lo3/p1;->h:I
+                const/16 t1, 0x3c
+                invoke-static { t0, t1 }, Lc1/a;->R(II)V
+                :crispyPinLevelSkip
+            """.trimIndent(),
+        )
+    }
+}

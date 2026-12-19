@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.1.0...v1.2.0) (2026-12-19)
+
+### ✨ New Features
+
+* add player max level patch (unlock all equipment) ([1e3605a](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/1e3605a9520118b53592157569ffd3fb442620d9))
+
 ## [1.1.0](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.0.0...v1.1.0) (2026-12-19)
 
 ### ✨ New Features

@@ -146,23 +146,35 @@ val frozenCreditsPatch = patch(
 }
 
 /**
- * Pins the player's level to the game's maximum (60), unlocking every level-gated item.
+ * Pins the player's level to the game's maximum (60), unlocking every level-gated item and showing
+ * level 60 in the HUD.
  *
- * Level lives in the state arena at the offset in `o3/p1.h`. The equipment availability gate
- * `o3/m1.e(Lo3/p1;)Z` requires `arena[level] >= item.requiredLevel` (plus the premium mask, which
- * the Max premium patch covers). Level is derived from accumulated experience via the threshold
- * array `o3/q1.e` (an `int[61]`, levels 0–60) and hard-caps at 60 in `o3/p1.b(I)Z`.
+ * REDCON tracks level in two places that must agree:
  *
- * Like the credits patch, this re-writes the value every frame at the top of
- * `mojo/GameLoop.nextFrame(J)V` through the state singleton `q3/b.j0.c0` (null-guarded), so the
- * level can never fall. 60 is the hard maximum, so this is a fixed pin with no option. In-memory
- * only; the save file is never modified.
+ *  1. **Stored level** — `arena[o3/p1.h]`, written by the level-up routine `o3/p1.b(I)Z`. The
+ *     equipment availability gate `o3/m1.e(Lo3/p1;)Z` reads this (`arena[level] >= requiredLevel`,
+ *     plus the premium mask the Max premium patch covers), so pinning it unlocks every level-gated
+ *     weapon/defense/upgrade.
+ *  2. **Displayed level** — the HUD widgets `o3/m` and `q3/g` do *not* read `arena[h]`. Each keeps
+ *     a local XP counter and derives the shown level with `o3/p1.f(I)I` — a scan of the threshold
+ *     array `o3/q1.e` (an `int[61]`, levels 0–60) that caps at 60 — caching the result in its field
+ *     `A`. Pinning `arena[h]` alone therefore left the on-screen level stuck at the real value (the
+ *     original bug: the HUD kept showing 52 even though the gate was already satisfied).
+ *
+ * This patch therefore does two things:
+ *  - stubs `o3/p1.f(I)I` to `return 60`, so every XP→level derivation — and thus both HUD widgets —
+ *    reports the maximum; and
+ *  - re-writes `arena[h] = 60` every frame at the top of `mojo/GameLoop.nextFrame(J)V` through the
+ *    state singleton `q3/b.j0.c0` (null-guarded), pinning the stored level the equipment gate reads.
+ *
+ * 60 is the hard maximum, so this is a fixed pin with no option. In-memory only; the save file is
+ * never modified.
  */
 val maxLevelPatch = patch(
     name = "Max level (unlock all equipment)",
-    description = "Pins your player level to 60 — the game's maximum — every frame, so every " +
-        "level-gated weapon, defense and upgrade is unlocked. Pair with Max premium for the " +
-        "premium-gated items. In-memory hook; does not modify the save file.",
+    description = "Pins your player level to 60 — the game's maximum — so every level-gated " +
+        "weapon, defense and upgrade is unlocked and the HUD shows level 60. Pair with Max premium " +
+        "for the premium-gated items. In-memory hook; does not modify the save file.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_REDCON)
@@ -170,6 +182,20 @@ val maxLevelPatch = patch(
     execute {
         applyInstallGateBypass()
 
+        // 1) Stub the XP→level derivation. f(I)I is a threshold-array scan capped at 60; forcing it
+        //    to return 60 makes every derived level — including the cached display field A in the
+        //    o3/m and q3/g HUD widgets — report the maximum. v0 is a declared local (.locals 3), so
+        //    the early return is valid and the original body simply becomes unreachable.
+        LevelFromXpFingerprint.method.addInstructions(
+            0,
+            """
+                const/16 v0, 0x3c
+                return v0
+            """.trimIndent(),
+        )
+
+        // 2) Pin the stored level arena[h] = 60 every frame — this is what the equipment gate
+        //    o3/m1.e actually reads. Null-guarded via q3/b.j0.c0 so boot/menu frames are skipped.
         GameLoopNextFrameFingerprint.method.addInstructions(
             0,
             """

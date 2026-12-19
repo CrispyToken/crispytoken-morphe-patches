@@ -128,3 +128,30 @@ object GameLoopNextFrameFingerprint : Fingerprint(
     returnType = "V",
     parameters = listOf("J"),
 )
+
+/**
+ * `o3/p1.f(I)I` — derives the player level index from total accumulated experience.
+ *
+ * Smali (verified): a linear scan of the threshold array `o3/q1.e` (an `int[61]`, one entry per
+ * level 0–60). It returns the highest level whose threshold is <= the XP argument, hard-capping at
+ * 60 once the XP exceeds every threshold:
+ *
+ *  iget-object p0, p0, Lo3/p1;->a:Lo3/q1;
+ *  iget-object p0, p0, Lo3/q1;->e:[I
+ *  ... loop: while (i < e.length && xp >= e[i]) i++ ...
+ *  sub-int/2addr v1, v0
+ *  return v1
+ *
+ * This is the single source of truth for "level from XP". It is called by the level-up routine
+ * `o3/p1.b(I)Z` and by both HUD widgets (`o3/m.x(I)V` and `q3/g.x(I)V`), which cache the result in
+ * their field `A` — the level actually drawn on screen. Stubbing it to `return 60` therefore pins
+ * every derived level, including the displayed one, at the maximum. It is the only method named `f`
+ * in `o3/p1`, so this fingerprint is unambiguous (no extra filter needed).
+ */
+object LevelFromXpFingerprint : Fingerprint(
+    definingClass = "Lo3/p1;",
+    name = "f",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "I",
+    parameters = listOf("I"),
+)

@@ -1,8 +1,9 @@
 package app.crispytoken.patches.redcon
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.patch
 import app.crispytoken.patches.shared.Constants.COMPATIBILITY_REDCON
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.patch.intOption
+import app.morphe.patcher.patch.patch
 
 /**
  * Sets the three REDCON premium-tier bits (REDCON 1 + 2 + 3) in the player state.
@@ -32,6 +33,8 @@ val maxPremiumPatch = patch(
     compatibleWith(COMPATIBILITY_REDCON)
 
     execute {
+        applyInstallGateBypass()
+
         // Hook 1: q3/b.E() — premium-tier getter, called during scene/campaign setup.
         // p0 = this (q3/b). Set arena[this.c0.d] |= 0b111 before the original body runs.
         PremiumTierFingerprint.method.addInstructions(
@@ -58,7 +61,12 @@ val maxPremiumPatch = patch(
 }
 
 /**
- * Neutralizes REDCON's anti-tamper install gate so a re-signed (sideloaded) build can launch.
+ * Silently applies REDCON's anti-tamper install-gate bypass.
+ *
+ * Every patch in this repo calls this at the start of its `execute`, so a re-signed (sideloaded)
+ * build always launches no matter which patches are selected — the bypass is no longer a
+ * standalone option. (When several patches are enabled together the stub is inserted more than
+ * once; that is harmless because its `return-void` makes every later copy unreachable.)
  *
  * `mojo/Toolkit.startDeferred()` enforces two checks before the game starts, both fed by the
  * collector `c1/a.l`:
@@ -70,33 +78,68 @@ val maxPremiumPatch = patch(
  *     and force-closes on dismiss. This is what the APKMirror sideload hit.
  *
  * Stubbing `c1/a.l` to set `w = true` and `y = <HEXAGE md5>` then `return-void` makes the whole
- * collector unreachable, so both checks pass. `x` is read only on the installer path, which
- * `w = true` skips, so leaving it null is safe. On a legitimate Play Store install the effect is
+ * collector unreachable, so both checks pass. On a legitimate Play Store install the effect is
  * identical (the real checks would pass anyway), so this is harmless there too.
  */
-val disableInstallGatePatch = patch(
-    name = "Disable install/signature gate (required for sideload)",
-    description = "REDCON silently force-closes on launch unless the APK is signed with HEXAGE's " +
-        "certificate AND installed from the Play Store (anti-tamper gate in mojo.Toolkit). " +
-        "This stubs the installer/signature collector (c1/a.l) so the gate always passes and a " +
-        "Morphe-signed build runs. Harmless on legitimate installs; keep it enabled for any " +
-        "sideloaded build.",
-    default = true,
+private fun applyInstallGateBypass() {
+    // c1/a.w = true  -> installer check is skipped entirely.
+    // c1/a.y = HEXAGE cert MD5 -> signature check passes.
+    InstallerGateFingerprint.method.addInstructions(
+        0,
+        """
+            const/4 t0, 0x1
+            sput-boolean t0, Lc1/a;->w:Z
+            const-string t0, "719ed6613f886cd052eb298dac3d80be"
+            sput-object t0, Lc1/a;->y:Ljava/lang/String;
+            return-void
+        """.trimIndent(),
+    )
+}
+
+/**
+ * Freezes the player's credits — REDCON's actual "money" currency — at a configurable amount.
+ *
+ * Credits are stored in the state arena at the offset held in `o3/p1.f` (the value is
+ * `c1/a.s(f)`, XOR-encrypted with `c1/a.p`). The game spends/earns credits through
+ * `c1/a.b(f, ±delta)` and writes them with `c1/a.R(f, value)`, the checksum-consistent setter.
+ *
+ * The patch injects a pin at the top of the engine's per-frame driver `mojo/GameLoop.nextFrame(J)V`:
+ * every frame it re-writes `arena[f] = <amount>` via the game's own state singleton `q3/b.j0.c0`,
+ * so the balance can never fall. The pin is null-guarded — skipped until the campaign state exists
+ * — so boot/menu frames are untouched. In-memory only; the save file is never modified.
+ */
+val frozenCreditsPatch = patch(
+    name = "Frozen credits (infinite money)",
+    description = "Pins your credit balance — REDCON's money currency — at the chosen amount " +
+        "every frame, so it cannot drop no matter what you spend. In-memory hook; does not " +
+        "modify the save file.",
+    default = false,
 ) {
     compatibleWith(COMPATIBILITY_REDCON)
 
+    val frozenAmount by intOption(
+        key = "frozenCreditsAmount",
+        default = 999999,
+        title = "Frozen credit amount",
+        description = "The credit balance to pin. It is re-written every frame, so your balance " +
+            "stays at this value even after spending.",
+    )
+
     execute {
-        // Force the gate's inputs to their "pass" values, then exit before the real collection.
-        // c1/a.w = true  -> installer check is skipped entirely.
-        // c1/a.y = HEXAGE cert MD5 -> signature check passes.
-        InstallerGateFingerprint.method.addInstructions(
+        applyInstallGateBypass()
+
+        val amount = (frozenAmount ?: 999999).coerceIn(0, Int.MAX_VALUE)
+        GameLoopNextFrameFingerprint.method.addInstructions(
             0,
             """
-                const/4 t0, 0x1
-                sput-boolean t0, Lc1/a;->w:Z
-                const-string t0, "719ed6613f886cd052eb298dac3d80be"
-                sput-object t0, Lc1/a;->y:Ljava/lang/String;
-                return-void
+                sget-object t0, Lq3/b;->j0:Lq3/b;
+                if-eqz t0, :crispyFreezeCreditsSkip
+                iget-object t0, t0, Lq3/b;->c0:Lo3/p1;
+                if-eqz t0, :crispyFreezeCreditsSkip
+                iget t0, t0, Lo3/p1;->f:I
+                const t1, 0x${amount.toString(16)}
+                invoke-static { t0, t1 }, Lc1/a;->R(II)V
+                :crispyFreezeCreditsSkip
             """.trimIndent(),
         )
     }

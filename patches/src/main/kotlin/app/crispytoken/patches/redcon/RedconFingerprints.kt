@@ -109,3 +109,22 @@ object InstallerGateFingerprint : Fingerprint(
         ),
     ),
 )
+
+/**
+ * `mojo/GameLoop.nextFrame(J)V` — the mojo engine's per-frame driver.
+ *
+ * Invoked once per rendered frame; it advances `appStage` (PRE → INPUT → UPDATE → POST) and
+ * dispatches the frame's events, which makes it a reliable every-frame injection point.
+ *
+ * REDCON's campaign state is reachable from here through the game-activity singleton `q3/b.j0`
+ * (`q3/b.j0.c0` is the `o3/p1` player state), so a guarded pin injected here can re-write a
+ * resource every frame. The guard skips the pin until `j0`/`c0` exist (boot / menus), avoiding
+ * an NPE before the campaign state is constructed.
+ */
+object GameLoopNextFrameFingerprint : Fingerprint(
+    definingClass = "Lmojo/GameLoop;",
+    name = "nextFrame",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf("J"),
+)

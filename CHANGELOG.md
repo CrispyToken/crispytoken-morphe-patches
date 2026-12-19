@@ -1,3 +1,9 @@
+## [1.2.1](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.2.0...v1.2.1) (2026-12-19)
+
+### 🐛 Bug Fixes
+
+* correctly pin displayed level in max-level patch ([72c8e05](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/72c8e05b6991495941900951eb22dc421e7ea3bf))
+
 ## [1.2.0](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.1.0...v1.2.0) (2026-12-19)
 
 ### ✨ New Features

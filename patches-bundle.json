@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-19T21:55:20",
-  "description": "## [1.2.0](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.1.0...v1.2.0) (2026-12-19)\n\n### ✨ New Features\n\n* add player max level patch (unlock all equipment) ([1e3605a](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/1e3605a9520118b53592157569ffd3fb442620d9))",
-  "download_url": "https://github.com/CrispyToken/crispytoken-morphe-patches/releases/download/v1.2.0/patches-1.2.0.mpp",
+  "created_at": "2026-12-19T22:56:51",
+  "description": "## [1.2.1](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.2.0...v1.2.1) (2026-12-19)\n\n### 🐛 Bug Fixes\n\n* correctly pin displayed level in max-level patch ([72c8e05](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/72c8e05b6991495941900951eb22dc421e7ea3bf))",
+  "download_url": "https://github.com/CrispyToken/crispytoken-morphe-patches/releases/download/v1.2.1/patches-1.2.1.mpp",
   "signature_download_url": "",
-  "version": "1.2.0"
+  "version": "1.2.1"
 }

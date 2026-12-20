@@ -161,20 +161,26 @@ val frozenCreditsPatch = patch(
  *     `A`. Pinning `arena[h]` alone therefore left the on-screen level stuck at the real value (the
  *     original bug: the HUD kept showing 52 even though the gate was already satisfied).
  *
- * This patch therefore does two things:
+ * This patch therefore does three things:
  *  - stubs `o3/p1.f(I)I` to `return 60`, so every XP→level derivation — and thus both HUD widgets —
- *    reports the maximum; and
+ *    reports the maximum;
  *  - re-writes `arena[h] = 60` every frame at the top of `mojo/GameLoop.nextFrame(J)V` through the
- *    state singleton `q3/b.j0.c0` (null-guarded), pinning the stored level the equipment gate reads.
+ *    state singleton `q3/b.j0.c0` (null-guarded), pinning the stored level the equipment gate reads;
+ *    and
+ *  - stubs the availability gate `o3/m1.e(Lo3/p1;)Z` to `return true`, so every weapon/defense/
+ *    utility is offered in the equipment menus unconditionally. This removes the last timing
+ *    dependency: the menus no longer wait on their own initialization catching the pinned state, nor
+ *    on the one-time campaign-load grant (`q3/b.T`) having run.
  *
  * 60 is the hard maximum, so this is a fixed pin with no option. In-memory only; the save file is
  * never modified.
  */
 val maxLevelPatch = patch(
     name = "Max level (unlock all equipment)",
-    description = "Pins your player level to 60 — the game's maximum — so every level-gated " +
-        "weapon, defense and upgrade is unlocked and the HUD shows level 60. Pair with Max premium " +
-        "for the premium-gated items. In-memory hook; does not modify the save file.",
+    description = "Pins your player level to 60 — the game's maximum — shows level 60 in the HUD, " +
+        "and makes every weapon, defense and upgrade available in the equipment menus right away. " +
+        "Pair with Max premium for any remaining premium-gated content. In-memory hook; does not " +
+        "modify the save file.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_REDCON)
@@ -207,6 +213,19 @@ val maxLevelPatch = patch(
                 const/16 t1, 0x3c
                 invoke-static { t0, t1 }, Lc1/a;->R(II)V
                 :crispyPinLevelSkip
+            """.trimIndent(),
+        )
+
+        // 3) Stub the equipment availability gate o3/m1.e(Lo3/p1;)Z to `return true`. This is the
+        //    canonical "is this item available" check (arena[level] >= required && the premium mask
+        //    matches). Forcing it true makes every weapon/defense/utility appear in the menus
+        //    immediately, no matter when the menu initializes or whether the one-time campaign-load
+        //    grant (q3/b.T) has run. v0 is a declared local (.locals 2).
+        ItemAvailabilityFingerprint.method.addInstructions(
+            0,
+            """
+                const/4 v0, 0x1
+                return v0
             """.trimIndent(),
         )
     }

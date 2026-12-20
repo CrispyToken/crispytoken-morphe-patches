@@ -39,9 +39,11 @@ public final class RedconModLoader {
     // Save-fort replay state — captured by the q3/b.O hook (before the fort
     // section is consumed) and consumed once by replaySavedForts() at the end
     // of onGameDataLoaded, when the object table and mod additions are ready.
-    private static j3.b sSavedStream;
-    private static int sSavedPos = -1;
-    private static o3.j1[] sSavedCatalog;
+    // PUBLIC: the smali capture in q3/b writes these from game code — private
+    // fields would throw IllegalAccessError at the sput (learned the hard way).
+    public static j3.b sSavedStream;
+    public static int sSavedPos = -1;
+    public static o3.j1[] sSavedCatalog;
 
     private static PrintWriter sLogWriter;
     private static boolean sInitialized = false;

@@ -163,16 +163,10 @@ public final class RedconModLoader {
      * load into memory. One-shot; never throws.
      */
     public static void replaySavedForts() {
-        if (sSavedStream == null || sSavedPos < 0) {
-            // DIAGNOSTIC: the capture in q3/b.O never ran — the fort loop is
-            // not on the boot path we hooked. Remove once root-caused.
-            log("replaySavedForts: SKIPPED - no capture (q3/b.O fort loop never ran before this point)");
-            return;
-        }
+        if (sSavedStream == null || sSavedPos < 0) return;
         try {
             sSavedStream.a = sSavedPos; // rewind to the fort-section start
             loadSavedForts(sSavedCatalog, sSavedStream);
-            log("Replayed saved forts after mod application.");
         } catch (Throwable t) {
             log("[ERROR] Saved-fort replay failed: " + t);
         } finally {
@@ -1118,11 +1112,6 @@ public final class RedconModLoader {
         if (stream == null) return;
         int fortCount = stream.c();
         mojo.f[] tbl = mojo.f.c;
-        // DIAGNOSTIC: trace the fort-section parse. Remove once root-caused.
-        log("loadSavedForts: fortCount=" + fortCount
-            + " tbl=" + (tbl == null ? "NULL" : "len=" + tbl.length)
-            + " catalog=" + (byShopId == null ? "NULL" : "len=" + byShopId.length)
-            + " pos=" + stream.a);
         for (int i = 0; i < fortCount; i++) {
             int shopId = stream.f();
             int mask = stream.g() & 0xFF;
@@ -1141,13 +1130,8 @@ public final class RedconModLoader {
                     if (fs != null) {
                         readOneSavedFort(fs, stream);
                         sanitizeLoadedFortSave(fs);
-                        log("  fort[" + i + "] shop=" + shopId + " variant=" + vidx + " gid=" + gid
-                            + " -> LOADED rooms=" + fs.n + " turrets=" + fs.p
-                            + " id=" + FORT_IDS.get(fs));
                     } else {
                         discardOneSavedFort(stream);
-                        log("  fort[" + i + "] shop=" + shopId + " variant=" + vidx + " gid=" + gid
-                            + " -> DISCARDED (tbl miss" + (tbl == null ? ": tbl NULL" : ")")  );
                     }
                 }
                 cur = cur.l;

@@ -14,7 +14,7 @@ Click the button below, or manually add this repo url to Morphe Manager: https:/
   <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
 </a>
 
-## 🩹 Patches list
+## Patches list
 
 <!-- PATCHES_START -->
 > **[v1.4.4](https://github.com/CrispyToken/crispytoken-morphe-patches/releases/tag/v1.4.4)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**5 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
@@ -24,7 +24,17 @@ Click the button below, or manually add this repo url to Morphe Manager: https:/
 | 1 | [**REDCON**](PATCHES.md#redcon-nethexageredcon) | 5 | `2.2.0` | [`net.hexage.redcon`](https://play.google.com/store/apps/details?id=net.hexage.redcon) |
 <!-- PATCHES_END -->
 
-## 📜 License
+## Credits
+
+This project stands on the generous and excellent work of others:
+
+- **[The Morphe team](https://github.com/MorpheApp)** — for Morphe, the patching
+  framework that makes these patches possible.
+- **[mavanha](https://github.com/mavanha)** — for
+  [Redcon-modloader](https://github.com/mavanha/Redcon-modloader), whose work created
+  the foundation for the REDCON fort-mod loader patch in this repo.
+
+## License
 
 CrispyToken Patches are licensed under the [GNU General Public License v3.0](LICENSE).
 

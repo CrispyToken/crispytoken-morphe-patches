@@ -520,22 +520,30 @@ val fortModsPatch = patch(
         require(loopHeader >= 0) {
             "REDCON: saved-fort loop header not found in q3/b.O"
         }
+        // Order matters — hard-won lesson (the v1.4.0/v1.4.1 bug): the loop-entry
+        // label (vanilla smali :cond_7) is attached to the ORIGINAL bound-read
+        // instruction. Inserting BEFORE it leaves the ownership loop's exit gate
+        // (if-ge -> label) jumping clean over the insert and into the neutralized
+        // region, making the capture + loadSavedForts unreachable — the fort
+        // section was never parsed. So neutralize the loop 1:1 FIRST (label stays
+        // put), THEN insert the capture after the labeled instructions, before the
+        // exit test. Registers: v10/v11 are the neutralized bound/counter (the
+        // exit test needs 0/0) — the capture uses v12/v13 and keeps v9 (the
+        // catalog array) intact for the loadSavedForts call.
+        savedForts.replaceInstruction(loopHeader, "const/4 v10, 0x0")
+        savedForts.replaceInstruction(loopHeader + 2, "const/4 v11, 0x0")
+        savedForts.removeInstruction(loopHeader + 1)
         savedForts.addInstructions(
-            loopHeader,
+            loopHeader + 2,
             """
-                move-object/from16 v10, p1
-                iget v12, v10, Lj3/b;->a:I
-                sput v12, $loader->sSavedPos:I
-                sput-object v10, $loader->sSavedStream:Lj3/b;
+                move-object/from16 v12, p1
+                iget v13, v12, Lj3/b;->a:I
+                sput v13, $loader->sSavedPos:I
+                sput-object v12, $loader->sSavedStream:Lj3/b;
                 sput-object v9, $loader->sSavedCatalog:[Lo3/j1;
-                invoke-static { v9, v10 }, $loader->loadSavedForts([Lo3/j1;Lj3/b;)V
+                invoke-static { v9, v12 }, $loader->loadSavedForts([Lo3/j1;Lj3/b;)V
             """.trimIndent(),
         )
-        // After the six-instruction insert the original layout sits at:
-        //   +6 invoke j3/b.c()I | +7 move-result v10 | +8 move v11, v2 | +9 if-ge
-        savedForts.replaceInstruction(loopHeader + 6, "const/4 v10, 0x0")
-        savedForts.replaceInstruction(loopHeader + 8, "const/4 v11, 0x0")
-        savedForts.removeInstruction(loopHeader + 7)
 
         // 4) 64-cell engine cap — five 0x20 → 0x40 array-size constants feeding
         //    the grid-cell arrays (verified 2.2.0 smali sites).

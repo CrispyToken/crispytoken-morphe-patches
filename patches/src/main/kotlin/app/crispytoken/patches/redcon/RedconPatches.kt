@@ -335,9 +335,13 @@ val uncapEquipmentPatch = patch(
  *  2. `m3/b.l` — after the global object table (`mojo/f.c`) is stored, call
  *     `onGameDataLoaded()`: the loader's one-shot scan/parse/apply pipeline
  *     (one-shot guard + catch-all live inside the loader).
- *  3. `q3/b.O` — replace the saved-fort loop with `loadSavedForts`, which reads
- *     the same stream layout but discards orphaned mod-fort entries and strips
- *     out-of-bounds rooms/turrets from mod-shrunk forts.
+ *  3. `q3/b.O` — replace the saved-fort loop: the first pass consumes the fort
+ *     section via `loadSavedForts` (discarding every entry — the object table
+ *     isn't built yet at this point, smali 2890) while capturing the stream,
+ *     position, and catalog; a replay at the end of `onGameDataLoaded` re-reads
+ *     the section once the table and mod additions exist, so saved forts —
+ *     vanilla AND modded — actually load. Orphans are still discarded safely
+ *     and mod-shrunk forts are sanitized.
  *  4. Five `const/16 0x20` → `0x40` grid-cell array caps (32 → 64 cells).
  *  5. Save isolation — filename redirects in `Platform.g0` / `m3/b.q` plus a
  *     one-time vanilla-save copy at the very top of `m3/b.l`.
@@ -487,13 +491,19 @@ val fortModsPatch = patch(
 
         // 3) Safe saved-fort loading — replace q3/b.O's fort loop. Strategy
         //    (no label surgery needed):
-        //      a. call loadSavedForts(v9 = catalog array, p1 = save stream) right
-        //         before the loop header;
-        //      b. replace the bound read (`invoke j3/b.c()I` + `move-result v10`)
-        //         with `const/4 v10, 0x0` — the bound is not re-read from the
-        //         stream (loadSavedForts already consumed it);
-        //      c. replace `move v11, v2` with `const/4 v11, 0x0` so the header
-        //         test `if-ge v11, v10` exits immediately.
+        //      a. capture stream (v10 <- p1), position (j3/b.a), and catalog
+        //         (v9 = o3/i1.h — the SAME array the loader mutates in-place
+        //         for modded forts) into RedconModLoader statics;
+        //      b. call loadSavedForts(v9, v10) — the first pass consumes the
+        //         section (discarding entries: the object table isn't stored
+        //         until smali 2890, i.e. AFTER this hook runs);
+        //      c. replace the bound read (`invoke j3/b.c()I` + `move-result v10`)
+        //         with `const/4 v10, 0x0` and `move v11, v2` with `const/4 v11,
+        //         0x0` so the header test `if-ge v11, v10` exits immediately.
+        //    RedconModLoader.replaySavedForts() (end of onGameDataLoaded, after
+        //    mods are registered) rewinds the stream to the captured position
+        //    and re-runs loadSavedForts — table + modded forts now resolvable —
+        //    so saved builds actually load.
         val savedForts = SavedFortLoadFingerprint.method
         val savedInstrs = savedForts.instructions
         val loopHeader = savedInstrs.indices.first { i ->
@@ -514,14 +524,18 @@ val fortModsPatch = patch(
             loopHeader,
             """
                 move-object/from16 v10, p1
+                iget v12, v10, Lj3/b;->a:I
+                sput v12, $loader->sSavedPos:I
+                sput-object v10, $loader->sSavedStream:Lj3/b;
+                sput-object v9, $loader->sSavedCatalog:[Lo3/j1;
                 invoke-static { v9, v10 }, $loader->loadSavedForts([Lo3/j1;Lj3/b;)V
             """.trimIndent(),
         )
-        // After the two-instruction insert the original layout sits at:
-        //   +2 invoke j3/b.c()I | +3 move-result v10 | +4 move v11, v2 | +5 if-ge
-        savedForts.replaceInstruction(loopHeader + 2, "const/4 v10, 0x0")
-        savedForts.replaceInstruction(loopHeader + 4, "const/4 v11, 0x0")
-        savedForts.removeInstruction(loopHeader + 3)
+        // After the six-instruction insert the original layout sits at:
+        //   +6 invoke j3/b.c()I | +7 move-result v10 | +8 move v11, v2 | +9 if-ge
+        savedForts.replaceInstruction(loopHeader + 6, "const/4 v10, 0x0")
+        savedForts.replaceInstruction(loopHeader + 8, "const/4 v11, 0x0")
+        savedForts.removeInstruction(loopHeader + 7)
 
         // 4) 64-cell engine cap — five 0x20 → 0x40 array-size constants feeding
         //    the grid-cell arrays (verified 2.2.0 smali sites).

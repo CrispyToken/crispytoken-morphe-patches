@@ -36,6 +36,13 @@ public final class RedconModLoader {
     private static final HashMap<String, o3.z0> FORTS_BY_ID = new HashMap<String, o3.z0>();
     private static final HashMap<Long, Short> CUSTOM_SPRITE_DEF_CACHE = new HashMap<Long, Short>();
 
+    // Save-fort replay state — captured by the q3/b.O hook (before the fort
+    // section is consumed) and consumed once by replaySavedForts() at the end
+    // of onGameDataLoaded, when the object table and mod additions are ready.
+    private static j3.b sSavedStream;
+    private static int sSavedPos = -1;
+    private static o3.j1[] sSavedCatalog;
+
     private static PrintWriter sLogWriter;
     private static boolean sInitialized = false;
 
@@ -125,6 +132,9 @@ public final class RedconModLoader {
         sInitialized = true;
         try {
             runModLoader();
+            // Mods are now registered in the catalog + object table — the saved
+            // fort section (captured by the q3/b.O hook) can be re-read for real.
+            replaySavedForts();
         } catch (Throwable t) {
             log("[ERROR] Unhandled exception in RedconModLoader: " + t);
             Log.e(TAG, "Unhandled exception in RedconModLoader", t);
@@ -134,6 +144,34 @@ public final class RedconModLoader {
                 sLogWriter.close();
                 sLogWriter = null;
             }
+        }
+    }
+
+    /**
+     * Replays the campaign's saved-fort section once the global object table
+     * and mod additions are ready (called at the end of onGameDataLoaded).
+     *
+     * The fort-load hook in q3/b.O runs BEFORE the object table (mojo.f.c) is
+     * stored (smali 2890) and before mods are applied, so its first pass
+     * cannot resolve fort objects — it consumes the section via
+     * loadSavedForts and discards every entry, while capturing the stream,
+     * position, and catalog. This method rewinds the stream to the captured
+     * position and re-runs loadSavedForts — now with the table populated and
+     * modded forts registered — so saved forts (vanilla AND modded) actually
+     * load into memory. One-shot; never throws.
+     */
+    public static void replaySavedForts() {
+        if (sSavedStream == null || sSavedPos < 0) return;
+        try {
+            sSavedStream.a = sSavedPos; // rewind to the fort-section start
+            loadSavedForts(sSavedCatalog, sSavedStream);
+            log("Replayed saved forts after mod application.");
+        } catch (Throwable t) {
+            log("[ERROR] Saved-fort replay failed: " + t);
+        } finally {
+            sSavedStream = null;
+            sSavedPos = -1;
+            sSavedCatalog = null;
         }
     }
 
@@ -208,30 +246,55 @@ public final class RedconModLoader {
                 log("save migration: files dir unavailable; skipping");
                 return;
             }
+            File marker = new File(dir, ".modded-v2");
             File target = new File(dir, MODDED_SAVE_NAME);
-            if (target.exists()) return; // already migrated (idempotent)
             File src = new File(dir, "1");
             if (!src.exists()) src = new File(dir, "0"); // legacy fallback slot
-            if (!src.exists()) {
-                log("save migration: no vanilla save found; modded session starts fresh");
+            if (target.exists()) {
+                if (!marker.exists()) {
+                    // The modded save predates the fort-load fix (v1.4.0 wrote
+                    // husks: fort data was discarded at load and never made it
+                    // into the save). Re-seed from the vanilla save when one is
+                    // available so builds recover automatically. The marker
+                    // (internal storage — not player-writable) keeps this from
+                    // re-firing and overwriting legitimate modded progress.
+                    if (src.exists()) {
+                        copyFile(src, target);
+                        log("save migration: pre-fix modded save detected — " +
+                            "re-seeded '" + target.getName() + "' from '" + src.getName() + "'");
+                    } else {
+                        log("save migration: pre-fix modded save kept (no vanilla save to re-seed from)");
+                    }
+                    marker.createNewFile();
+                }
                 return;
             }
-            FileInputStream in = new FileInputStream(src);
-            try {
-                FileOutputStream out = new FileOutputStream(target);
-                try {
-                    byte[] buf = new byte[8192];
-                    int n;
-                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                } finally {
-                    out.close();
-                }
-            } finally {
-                in.close();
+            if (!src.exists()) {
+                log("save migration: no vanilla save found; modded session starts fresh");
+                marker.createNewFile();
+                return;
             }
-            log("save migration: copied '1' -> '" + target.getName() + "'");
+            copyFile(src, target);
+            log("save migration: copied '" + src.getName() + "' -> '" + target.getName() + "'");
+            marker.createNewFile();
         } catch (Throwable t) {
             log("save migration FAILED (vanilla save untouched): " + t);
+        }
+    }
+
+    private static void copyFile(File src, File dst) throws Exception {
+        FileInputStream in = new FileInputStream(src);
+        try {
+            FileOutputStream out = new FileOutputStream(dst);
+            try {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            } finally {
+                out.close();
+            }
+        } finally {
+            in.close();
         }
     }
 

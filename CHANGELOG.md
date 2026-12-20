@@ -1,3 +1,9 @@
+## [1.2.2](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.2.1...v1.2.2) (2026-12-20)
+
+### 🐛 Bug Fixes
+
+* force equipment menus to show all gear unconditionally in max-level patch ([b3e8994](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/b3e8994865c2766becda68d56b2dfacd491d852d))
+
 ## [1.2.1](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.2.0...v1.2.1) (2026-12-19)
 
 ### 🐛 Bug Fixes

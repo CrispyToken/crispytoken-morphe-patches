@@ -1,3 +1,9 @@
+## [1.3.1](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.3.0...v1.3.1) (2026-12-20)
+
+### 🐛 Bug Fixes
+
+* uncap defense turret ownership ([a46d3e2](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/a46d3e2fd0f78fcfc9f47f273846150d6e337ab1))
+
 ## [1.3.0](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.2.2...v1.3.0) (2026-12-20)
 
 ### ✨ New Features

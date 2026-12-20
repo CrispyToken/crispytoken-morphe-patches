@@ -1,3 +1,9 @@
+## [1.4.0](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.3.1...v1.4.0) (2026-12-20)
+
+### ✨ New Features
+
+* add fort mod loader patch ([2b67dcb](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/2b67dcbfca2fe40a9d7fe8282e137ba07c673a64))
+
 ## [1.3.1](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.3.0...v1.3.1) (2026-12-20)
 
 ### 🐛 Bug Fixes

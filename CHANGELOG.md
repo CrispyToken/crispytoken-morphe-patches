@@ -1,3 +1,9 @@
+## [1.4.2](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.4.1...v1.4.2) (2026-12-20)
+
+### 🐛 Bug Fixes
+
+* push diagnostic bundle ([aa3e1da](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/aa3e1da634fa477d82798525a613f4c019d9b4a6))
+
 ## [1.4.1](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.4.0...v1.4.1) (2026-12-20)
 
 ### 🐛 Bug Fixes

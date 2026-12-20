@@ -211,3 +211,143 @@ object ItemDataLoaderFingerprint : Fingerprint(
         ),
     ),
 )
+
+/**
+ * `o3/z0.readDatum(Lmojo/e0;)V` — the fort-setup data reader.
+ *
+ * At the very top of the method the game reads TWO strings back-to-back through
+ * `mojo/e0.q()` (smali lines 391/393 of the 2.2.0 build): the first result is
+ * discarded outright and the second is run through `mojo/Base.NLS`. The first
+ * string is the fort's id (`player#raptor_a`, `fort_setup#s1`, …). The fort-mod
+ * loader captures it between the two invokes (see `fortModsPatch`), so this
+ * fingerprint pins the reader; the filter anchors on the `e0.q()` call.
+ */
+object FortIdReadFingerprint : Fingerprint(
+    definingClass = "Lo3/z0;",
+    name = "readDatum",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf("Lmojo/e0;"),
+    filters = listOf(
+        methodCall(definingClass = "Lmojo/e0;", name = "q"),
+    ),
+)
+
+/**
+ * `m3/b.l()Z` — the game-data loader stage that finishes by storing the whole
+ * global object table: `sput-object v4, Lmojo/f;->c:[Lmojo/f;` (smali line 2890
+ * of the 2.2.0 build). By that point every fort id has been registered through
+ * [FortIdReadFingerprint], making the store the correct one-shot trigger for the
+ * mod loader's scan/parse/apply pipeline.
+ */
+object GameDataStoredFingerprint : Fingerprint(
+    definingClass = "Lm3/b;",
+    name = "l",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "Z",
+    parameters = emptyList(),
+    filters = listOf(
+        fieldAccess(
+            definingClass = "Lmojo/f;",
+            name = "c",
+            type = "[Lmojo/f;",
+            opcode = Opcode.SPUT_OBJECT,
+        ),
+    ),
+)
+
+/**
+ * `q3/b.O(Lj3/b;I)V` — the campaign manager's saved-fort loader. Its fort loop
+ * (header at smali line 4204: `invoke-virtual/range {p1..p1}, Lj3/b;->c()I`
+ * preceded by an unconditional `goto`, followed by `move-result v10` +
+ * `move v11, v2` + `if-ge`) reads each saved fort keyed by shop id and an 8-bit
+ * variant mask. The mod loader replaces that loop with its own implementation,
+ * which additionally discards orphaned mod-fort entries and sanitizes
+ * out-of-bounds rooms/turrets. The `goto`-predecessor + `move-result` shape is
+ * unique to the loop header among the five `j3/b.c()` calls in this class.
+ */
+object SavedFortLoadFingerprint : Fingerprint(
+    definingClass = "Lq3/b;",
+    name = "O",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf("Lj3/b;", "I"),
+    filters = listOf(
+        methodCall(definingClass = "Lj3/b;", name = "c"),
+    ),
+)
+
+/**
+ * The five grid-cap sites: `const/16 vX, 0x20` (32 cells) feeding a
+ * `new-array` whose result is stored into the field named in each KDoc below.
+ * `fortModsPatch` rewrites every one of them to `0x40` (64 cells), matching the
+ * upstream Redcon-modloader engine patches. Each site was verified against the
+ * 2.2.0 smali (line numbers in the comments).
+ */
+
+/** `o3/s0.<clinit>` — static `s1:[Lo3/v1;` cell array (smali 222–226). */
+object GridCapS0StaticFingerprint : Fingerprint(
+    definingClass = "Lo3/s0;",
+    name = "<clinit>",
+    returnType = "V",
+    parameters = emptyList(),
+)
+
+/** `o3/s0.<init>` — fort constructor's `L:[Lo3/v1;` cell array (smali 258–262). */
+object GridCapS0CtorFingerprint : Fingerprint(
+    definingClass = "Lo3/s0;",
+    name = "<init>",
+    returnType = "V",
+    parameters = emptyList(),
+)
+
+/** `o3/u0.<init>` — FortHelper constructor's `y:[Lo3/v1;` cell array (smali 34–38). */
+object GridCapU0CtorFingerprint : Fingerprint(
+    definingClass = "Lo3/u0;",
+    name = "<init>",
+    returnType = "V",
+    parameters = emptyList(),
+)
+
+/** `n3/a.<clinit>` — static `n:[I` cell array (smali 36–40). */
+object GridCapN3AStaticFingerprint : Fingerprint(
+    definingClass = "Ln3/a;",
+    name = "<clinit>",
+    returnType = "V",
+    parameters = emptyList(),
+)
+
+/** `n3/q.t(Lo3/s0;)V` — static `n3/c;->q:[Lo3/v1;` cell array (smali 3102–3106). */
+object GridCapN3CQFingerprint : Fingerprint(
+    definingClass = "Ln3/q;",
+    name = "t",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf("Lo3/s0;"),
+    filters = listOf(
+        fieldAccess(
+            definingClass = "Ln3/c;",
+            name = "q",
+            type = "[Lo3/v1;",
+            opcode = Opcode.SPUT_OBJECT,
+        ),
+    ),
+)
+
+/** `mojo/Platform.g0(I)[B` — the save-slot reader; filename = `String.valueOf(I)`. */
+object PlatformSaveReadFingerprint : Fingerprint(
+    definingClass = "Lmojo/Platform;",
+    name = "g0",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
+    returnType = "[B",
+    parameters = listOf("I"),
+)
+
+/** `m3/b.q()V` — the single save-writer chokepoint (slot hardcoded to 1). */
+object GameSaveWriterFingerprint : Fingerprint(
+    definingClass = "Lm3/b;",
+    name = "q",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = emptyList(),
+)

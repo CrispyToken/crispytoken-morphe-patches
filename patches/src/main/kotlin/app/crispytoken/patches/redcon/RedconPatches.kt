@@ -1,13 +1,19 @@
 package app.crispytoken.patches.redcon
 
 import app.crispytoken.patches.shared.Constants.COMPATIBILITY_REDCON
+import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.extensions.InstructionExtensions.removeInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.patch.intOption
 import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 /**
  * Sets the three REDCON premium-tier bits (REDCON 1 + 2 + 3) in the player state.
@@ -309,4 +315,245 @@ val uncapEquipmentPatch = patch(
         }
         readDatum.addInstruction(writeIndex - 2, "const/16 v7, 0x3f")
     }
+}
+
+/**
+ * Fort mod loader — loads JSON fortress mods into the base game.
+ *
+ * Ports the Android side of [mavanha/Redcon-modloader](https://github.com/mavanha/Redcon-modloader)
+ * (MIT) into a pure Morphe patch. The upstream `RedconModLoader` + `RedconGids`
+ * sources are vendored verbatim into the `:extensions:extension` module (compiled
+ * against `:redcon-stubs`; one adaptation: the last-resort mods-dir fallback
+ * points at `net.hexage.redcon` instead of `net.hexage.redmod`), and this patch
+ * wires them into the game with the same three code hooks upstream's
+ * `patch_apk.py` applies, plus the five 64-cell engine constants and
+ * save-file isolation (details below):
+ *
+ *  1. `o3/z0.readDatum` — capture the fort id (the FIRST `mojo/e0.q()` result,
+ *     which the game discards) between the two back-to-back id reads and hand it
+ *     to `RedconModLoader.onFortId`.
+ *  2. `m3/b.l` — after the global object table (`mojo/f.c`) is stored, call
+ *     `onGameDataLoaded()`: the loader's one-shot scan/parse/apply pipeline
+ *     (one-shot guard + catch-all live inside the loader).
+ *  3. `q3/b.O` — replace the saved-fort loop with `loadSavedForts`, which reads
+ *     the same stream layout but discards orphaned mod-fort entries and strips
+ *     out-of-bounds rooms/turrets from mod-shrunk forts.
+ *  4. Five `const/16 0x20` → `0x40` grid-cell array caps (32 → 64 cells).
+ *  5. Save isolation — filename redirects in `Platform.g0` / `m3/b.q` plus a
+ *     one-time vanilla-save copy at the very top of `m3/b.l`.
+ *
+ * The loader dex travels inside the patch via
+ * `extendWith("extensions/extension.mpe")` and is injected into the APK only
+ * when this patch is enabled.
+ *
+ * **Mods directory** (created on first launch; app-specific external storage, so
+ * no runtime permissions are needed):
+ * `/storage/emulated/0/Android/media/net.hexage.redcon/mods/`: each pack is a
+ * folder with a `mod.json` manifest plus its fort JSON files under `forts/`;
+ * `mods/modloader.log` records every load. The mod format and the
+ * example pack are documented in the upstream README — the same JSON files work
+ * on every platform.
+ *
+ * **Save compatibility**: this patch isolates the modded session in its own
+ * save file (`1_modded` in internal storage, seeded once with a raw copy of
+ * the vanilla save — the on-disk cipher is slot-independent, so a raw copy is
+ * valid). Your original save file is NEVER touched while the patch is enabled,
+ * so removing the patch is always safe: vanilla loads the pristine original.
+ * This matters because the vanilla failure mode is destructive — its save
+ * parser swallows the orphan-fort NPE (m3/b.l's catch), resets the campaign,
+ * and the periodic autosave then overwrites the original file.
+ *
+ * With the patch enabled, removing or disabling a mod is also safe —
+ * orphaned fort entries are skipped and sanitized at load.
+ *
+ * Trade-off: progress made while modding lives only in the modded file; the
+ * vanilla side resumes from the state at first modded launch. A sanitized
+ * parity mirror is a possible follow-up. Re-adding the patch after vanilla
+ * play resumes the modded timeline (the two timelines never merge).
+ */
+val fortModsPatch = patch(
+    name = "Fort mod loader (JSON mods)",
+    description = "Loads JSON fortress mods from Android/media/net.hexage.redcon/mods/ — " +
+        "edit any vanilla fort or add new playable ones to the Layouts menu, using the same " +
+        "mod files as the Redcon-modloader project. Raises the grid limit to 64 cells and " +
+        "isolates your modded progress in a separate save file, so your original save stays " +
+        "pristine and removing this patch is always safe. Check mods/modloader.log.",
+    default = false,
+) {
+    extendWith("extensions/extension.mpe")
+    compatibleWith(COMPATIBILITY_REDCON)
+
+    execute {
+        applyInstallGateBypass()
+
+        val loader = "Lredcon/modloader/RedconModLoader;"
+
+        // 1) Fort-id registration — o3/z0.readDatum reads two strings through
+        //    mojo/e0.q(); the game discards the first result, which is the fort
+        //    id. Capture it between the two invokes. v0 is dead here: the
+        //    original code's next write is its own `move-result-object v0`, two
+        //    instructions later, after our call has consumed the id.
+        val readDatum = FortIdReadFingerprint.method
+        val firstIdRead = readDatum.instructions.indexOfFirst { instr ->
+            instr.opcode == Opcode.INVOKE_VIRTUAL &&
+                instr is ReferenceInstruction &&
+                (instr.reference as? MethodReference)?.let {
+                    it.definingClass == "Lmojo/e0;" && it.name == "q" &&
+                        it.returnType == "Ljava/lang/String;" && it.parameterTypes.isEmpty()
+                } == true
+        }
+        require(firstIdRead >= 0) {
+            "REDCON: fort-id read (mojo/e0.q) not found in o3/z0.readDatum"
+        }
+        readDatum.addInstruction(firstIdRead + 1, "move-result-object v0")
+        readDatum.addInstruction(
+            firstIdRead + 2,
+            "invoke-static { p0, v0 }, $loader->onFortId(Lo3/z0;Ljava/lang/String;)V",
+        )
+
+        // 2) Game-data-loaded trigger — immediately after the global object
+        //    table store, run the loader's one-shot pipeline. By then every fort
+        //    id has been registered through hook 1.
+        val gameDataStore = GameDataStoredFingerprint.method
+        val tableStore = gameDataStore.instructions.indexOfFirst { instr ->
+            instr.opcode == Opcode.SPUT_OBJECT &&
+                instr is ReferenceInstruction &&
+                (instr.reference as? FieldReference)?.let {
+                    it.definingClass == "Lmojo/f;" && it.name == "c"
+                } == true
+        }
+        require(tableStore >= 0) {
+            "REDCON: game-data table store (mojo/f.c) not found in m3/b.l"
+        }
+        gameDataStore.addInstruction(
+            tableStore + 1,
+            "invoke-static { }, $loader->onGameDataLoaded()V",
+        )
+
+        // 2b) Save isolation — the vanilla game keeps ONE save (internal
+        //     storage file "1", legacy fallback "0") and its failure mode on
+        //     modded saves is DESTRUCTIVE: the orphan-fort NPE is swallowed by
+        //     m3/b.l()'s catch(Exception), the campaign resets, and the
+        //     periodic autosave overwrites the original file. So redirect the
+        //     whole modded session to its own save file:
+        //       a. seed "1_modded" with a raw copy of the vanilla save, at the
+        //          very top of the game-data load (before any redirected read);
+        //       b. reader  Platform.g0 — overwrite the computed filename;
+        //       c. writer  m3/b.q   — same overwrite (the ".tmp" name and the
+        //          rename target both derive from the overwritten register).
+        //     The Platform.S cache keys stay on the original slot int on both
+        //     sides. Removing the patch then leaves vanilla reading the
+        //     pristine "1".
+        //     NOTE: "1_modded" must stay in sync with
+        //     RedconModLoader.MODDED_SAVE_NAME.
+        val moddedSave = "1_modded"
+        gameDataStore.addInstruction(0, "invoke-static { }, $loader->migrateSaveIfAbsent()V")
+
+        val saveReader = PlatformSaveReadFingerprint.method
+        val readNameIdx = saveReader.instructions.indexOfFirst { instr ->
+            instr.opcode == Opcode.INVOKE_STATIC &&
+                instr is ReferenceInstruction &&
+                (instr.reference as? MethodReference)?.let {
+                    it.definingClass == "Ljava/lang/String;" && it.name == "valueOf" &&
+                        it.returnType == "Ljava/lang/String;" &&
+                        it.parameterTypes == listOf("I")
+                } == true
+        }
+        require(readNameIdx >= 0) {
+            "REDCON: save-reader filename computation (String.valueOf(I)) not found in Platform.g0"
+        }
+        require(saveReader.instructions[readNameIdx + 1].opcode == Opcode.MOVE_RESULT_OBJECT) {
+            "REDCON: expected move-result-object after valueOf in Platform.g0"
+        }
+        saveReader.addInstruction(readNameIdx + 2, "const-string v1, \"$moddedSave\"")
+
+        val saveWriter = GameSaveWriterFingerprint.method
+        val writeNameIdx = saveWriter.instructions.indexOfFirst { instr ->
+            instr.opcode == Opcode.INVOKE_STATIC &&
+                instr is ReferenceInstruction &&
+                (instr.reference as? MethodReference)?.let {
+                    it.definingClass == "Ljava/lang/String;" && it.name == "valueOf" &&
+                        it.returnType == "Ljava/lang/String;" &&
+                        it.parameterTypes == listOf("I")
+                } == true
+        }
+        require(writeNameIdx >= 0) {
+            "REDCON: save-writer filename computation (String.valueOf(I)) not found in m3/b.q"
+        }
+        require(saveWriter.instructions[writeNameIdx + 1].opcode == Opcode.MOVE_RESULT_OBJECT) {
+            "REDCON: expected move-result-object after valueOf in m3/b.q"
+        }
+        saveWriter.addInstruction(writeNameIdx + 2, "const-string v3, \"$moddedSave\"")
+
+        // 3) Safe saved-fort loading — replace q3/b.O's fort loop. Strategy
+        //    (no label surgery needed):
+        //      a. call loadSavedForts(v9 = catalog array, p1 = save stream) right
+        //         before the loop header;
+        //      b. replace the bound read (`invoke j3/b.c()I` + `move-result v10`)
+        //         with `const/4 v10, 0x0` — the bound is not re-read from the
+        //         stream (loadSavedForts already consumed it);
+        //      c. replace `move v11, v2` with `const/4 v11, 0x0` so the header
+        //         test `if-ge v11, v10` exits immediately.
+        val savedForts = SavedFortLoadFingerprint.method
+        val savedInstrs = savedForts.instructions
+        val loopHeader = savedInstrs.indices.first { i ->
+            val instr = savedInstrs[i]
+            instr.opcode == Opcode.INVOKE_VIRTUAL_RANGE &&
+                instr is ReferenceInstruction &&
+                (instr.reference as? MethodReference)?.let {
+                    it.definingClass == "Lj3/b;" && it.name == "c" &&
+                        it.returnType == "I" && it.parameterTypes.isEmpty()
+                } == true &&
+                i > 0 && savedInstrs[i - 1].opcode == Opcode.GOTO &&
+                i + 1 < savedInstrs.size && savedInstrs[i + 1].opcode == Opcode.MOVE_RESULT
+        }
+        require(loopHeader >= 0) {
+            "REDCON: saved-fort loop header not found in q3/b.O"
+        }
+        savedForts.addInstructions(
+            loopHeader,
+            """
+                move-object/from16 v10, p1
+                invoke-static { v9, v10 }, $loader->loadSavedForts([Lo3/j1;Lj3/b;)V
+            """.trimIndent(),
+        )
+        // After the two-instruction insert the original layout sits at:
+        //   +2 invoke j3/b.c()I | +3 move-result v10 | +4 move v11, v2 | +5 if-ge
+        savedForts.replaceInstruction(loopHeader + 2, "const/4 v10, 0x0")
+        savedForts.replaceInstruction(loopHeader + 4, "const/4 v11, 0x0")
+        savedForts.removeInstruction(loopHeader + 3)
+
+        // 4) 64-cell engine cap — five 0x20 → 0x40 array-size constants feeding
+        //    the grid-cell arrays (verified 2.2.0 smali sites).
+        patchGridCap(GridCapS0StaticFingerprint, "Lo3/s0;->s1:[Lo3/v1;", "const/16 v0, 0x40")
+        patchGridCap(GridCapS0CtorFingerprint, "Lo3/s0;->L:[Lo3/v1;", "const/16 v0, 0x40")
+        patchGridCap(GridCapU0CtorFingerprint, "Lo3/u0;->y:[Lo3/v1;", "const/16 v0, 0x40")
+        patchGridCap(GridCapN3AStaticFingerprint, "Ln3/a;->n:[I", "const/16 v0, 0x40")
+        patchGridCap(GridCapN3CQFingerprint, "Ln3/c;->q:[Lo3/v1;", "const/16 v2, 0x40")
+    }
+}
+
+/**
+ * Rewrites the `const/16 vX, 0x20` (32-cell) that feeds the `new-array` stored
+ * into [fieldRef] (smali `class->field:type`) to [replacement] (`0x40` = 64
+ * cells). The store must be preceded directly by its `new-array`, which must be
+ * preceded directly by the const — the shape verified for all five 2.2.0 sites.
+ */
+private fun patchGridCap(fingerprint: Fingerprint, fieldRef: String, replacement: String) {
+    val method = fingerprint.method
+    val storeIndex = method.instructions.indexOfFirst { instr ->
+        (instr.opcode == Opcode.IPUT_OBJECT || instr.opcode == Opcode.SPUT_OBJECT) &&
+            instr is ReferenceInstruction &&
+            (instr.reference as? FieldReference)?.let {
+                "${it.definingClass}->${it.name}:${it.type}" == fieldRef
+            } == true
+    }
+    require(storeIndex >= 2) { "REDCON: grid-cap store ($fieldRef) not found" }
+    require(method.instructions[storeIndex - 1].opcode == Opcode.NEW_ARRAY) {
+        "REDCON: expected new-array before grid-cap store ($fieldRef)"
+    }
+    require(method.instructions[storeIndex - 2].opcode == Opcode.CONST_16) {
+        "REDCON: expected const/16 before grid-cap new-array ($fieldRef)"
+    }
+    method.replaceInstruction(storeIndex - 2, replacement)
 }

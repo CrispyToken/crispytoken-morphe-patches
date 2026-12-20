@@ -16,3 +16,9 @@ configure<app.morphe.patches.gradle.SettingsExtension> {
         proguardFiles(rootProject.projectDir.resolve("extensions/proguard-rules.pro").toString())
     }
 }
+
+// Compile-only stubs of REDCON's obfuscated game classes, consumed by the fort-mod-loader
+// extension via compileOnly. Deliberately OUTSIDE extensions/ so the Morphe patches plugin
+// (which auto-applies com.android.application to everything it discovers there) never touches
+// it — it stays a plain Android library.
+include(":redcon-stubs")

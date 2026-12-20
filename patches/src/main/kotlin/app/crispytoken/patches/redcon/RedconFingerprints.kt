@@ -155,3 +155,20 @@ object LevelFromXpFingerprint : Fingerprint(
     returnType = "I",
     parameters = listOf("I"),
 )
+
+/**
+ * `o3/m1.c(Lo3/p1;)I` — the per-item maximum ownership / purchasable count.
+ *
+ * Smali (verified): `min((arena[level] - root.requiredLevel) + 1, root.q ^ root.j)`, where `root`
+ * is `this.l` and `root.q ^ root.j` decodes the item's data-defined cap. The buy gate (`o3/n.D`)
+ * refuses a purchase once `o3/m1.d(p1)` — total owned across the upgrade chain — reaches this
+ * value; the item-detail panel (`o3/p`) and the campaign-load grant (`o3/p1.c`) read it too. It is
+ * the only method named `c` taking `(Lo3/p1;)` in `o3/m1`, so the fingerprint is unambiguous.
+ */
+object EquipmentMaxCountFingerprint : Fingerprint(
+    definingClass = "Lo3/m1;",
+    name = "c",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "I",
+    parameters = listOf("Lo3/p1;"),
+)

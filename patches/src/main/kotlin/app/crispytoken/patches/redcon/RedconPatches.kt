@@ -230,3 +230,44 @@ val maxLevelPatch = patch(
         )
     }
 }
+
+/**
+ * Removes the per-item ownership cap so every weapon, defense and utility can be stocked far beyond
+ * the game's normal limit.
+ *
+ * Each item's owned-count is a 6-bit field in the state arena (`arena[p1.m]`, bit position
+ * `item.f * 6`, via `c1/a.t`/`c1/a.S`), so the absolute storage ceiling is 63 per item. The normal
+ * cap is much lower: `o3/m1.c(p1)` returns `min((level - requiredLevel) + 1, itemCap)` and the buy
+ * gate (`o3/n.D`) refuses once total-owned (`o3/m1.d`) reaches it.
+ *
+ * Stubbing `o3/m1.c` to `return 63` lifts that ceiling to the storage maximum for every item. The
+ * buy gate then allows purchases until the 6-bit counter fills — and stops exactly there, so the
+ * counter can never overflow/wrap. The item-detail panel and the campaign-load grant read the same
+ * value, so the UI stays consistent (your real owned count vs. the raised max).
+ *
+ * In-memory only; the save file is never modified.
+ */
+val uncapEquipmentPatch = patch(
+    name = "Unlimited equipment (uncap ownership)",
+    description = "Removes the per-item ownership cap on every weapon, defense and utility, so you " +
+        "can buy and install far more of each than the game normally allows — up to 63 per item, " +
+        "the save-format maximum. In-memory hook; does not modify the save file.",
+    default = false,
+) {
+    compatibleWith(COMPATIBILITY_REDCON)
+
+    execute {
+        applyInstallGateBypass()
+
+        // Lift the per-item max-count ceiling to 63 (the 6-bit storage maximum). v0 is the only
+        // declared local (.locals 1), so the early return is valid; the original min() body simply
+        // becomes unreachable.
+        EquipmentMaxCountFingerprint.method.addInstructions(
+            0,
+            """
+                const/16 v0, 0x3f
+                return v0
+            """.trimIndent(),
+        )
+    }
+}

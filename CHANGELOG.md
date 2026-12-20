@@ -1,3 +1,9 @@
+## [1.3.0](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.2.2...v1.3.0) (2026-12-20)
+
+### ✨ New Features
+
+* add unlimited-equipment patch (uncap per-item ownership count) ([697c269](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/697c26933b972e7123e8331181953a0a23fb898e))
+
 ## [1.2.2](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.2.1...v1.2.2) (2026-12-20)
 
 ### 🐛 Bug Fixes

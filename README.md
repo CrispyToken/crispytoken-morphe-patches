@@ -17,11 +17,11 @@ Click the button below, or manually add this repo url to Morphe Manager: https:/
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
-> **[v1.2.2](https://github.com/CrispyToken/crispytoken-morphe-patches/releases/tag/v1.2.2)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**3 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.3.0](https://github.com/CrispyToken/crispytoken-morphe-patches/releases/tag/v1.3.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**4 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
-| 1 | [**REDCON**](PATCHES.md#redcon-nethexageredcon) | 3 | `2.2.0` | [`net.hexage.redcon`](https://play.google.com/store/apps/details?id=net.hexage.redcon) |
+| 1 | [**REDCON**](PATCHES.md#redcon-nethexageredcon) | 4 | `2.2.0` | [`net.hexage.redcon`](https://play.google.com/store/apps/details?id=net.hexage.redcon) |
 <!-- PATCHES_END -->
 
 ## 📜 License

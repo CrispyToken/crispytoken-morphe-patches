@@ -1,3 +1,9 @@
+## [1.4.1](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.4.0...v1.4.1) (2026-12-20)
+
+### 🐛 Bug Fixes
+
+* load saved forts via capture/replay after object-table init ([d8f0ba3](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/d8f0ba3be7a54f0bbcd8c3b0a4f68b3a5b38f8f7))
+
 ## [1.4.0](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.3.1...v1.4.0) (2026-12-20)
 
 ### ✨ New Features

@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-20T16:24:34",
-  "description": "## [1.4.1](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.4.0...v1.4.1) (2026-12-20)\n\n### 🐛 Bug Fixes\n\n* load saved forts via capture/replay after object-table init ([d8f0ba3](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/d8f0ba3be7a54f0bbcd8c3b0a4f68b3a5b38f8f7))",
-  "download_url": "https://github.com/CrispyToken/crispytoken-morphe-patches/releases/download/v1.4.1/patches-1.4.1.mpp",
+  "created_at": "2026-12-20T17:12:44",
+  "description": "## [1.4.2](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.4.1...v1.4.2) (2026-12-20)\n\n### 🐛 Bug Fixes\n\n* push diagnostic bundle ([aa3e1da](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/aa3e1da634fa477d82798525a613f4c019d9b4a6))",
+  "download_url": "https://github.com/CrispyToken/crispytoken-morphe-patches/releases/download/v1.4.2/patches-1.4.2.mpp",
   "signature_download_url": "",
-  "version": "1.4.1"
+  "version": "1.4.2"
 }

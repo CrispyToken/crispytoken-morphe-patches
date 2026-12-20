@@ -1,3 +1,9 @@
+## [1.4.4](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.4.3...v1.4.4) (2026-12-20)
+
+### 🐛 Bug Fixes
+
+* make fort build edits persistent V2 ([c5b74ab](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/c5b74abb79b6c4da516beae0b0cf404f22c8b688))
+
 ## [1.4.3](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.4.2...v1.4.3) (2026-12-20)
 
 ### 🐛 Bug Fixes

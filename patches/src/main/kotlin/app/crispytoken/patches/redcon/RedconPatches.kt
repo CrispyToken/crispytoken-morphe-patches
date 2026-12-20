@@ -1,9 +1,13 @@
 package app.crispytoken.patches.redcon
 
 import app.crispytoken.patches.shared.Constants.COMPATIBILITY_REDCON
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.patch.intOption
 import app.morphe.patcher.patch.patch
+import com.android.tools.smali.dexlib2.Opcode
 
 /**
  * Sets the three REDCON premium-tier bits (REDCON 1 + 2 + 3) in the player state.
@@ -236,14 +240,24 @@ val maxLevelPatch = patch(
  * the game's normal limit.
  *
  * Each item's owned-count is a 6-bit field in the state arena (`arena[p1.m]`, bit position
- * `item.f * 6`, via `c1/a.t`/`c1/a.S`), so the absolute storage ceiling is 63 per item. The normal
- * cap is much lower: `o3/m1.c(p1)` returns `min((level - requiredLevel) + 1, itemCap)` and the buy
- * gate (`o3/n.D`) refuses once total-owned (`o3/m1.d`) reaches it.
+ * `item.f * 6`, via `c1/a.t`/`c1/a.S`), so the absolute storage ceiling is 63 per item.
  *
- * Stubbing `o3/m1.c` to `return 63` lifts that ceiling to the storage maximum for every item. The
- * buy gate then allows purchases until the 6-bit counter fills — and stops exactly there, so the
- * counter can never overflow/wrap. The item-detail panel and the campaign-load grant read the same
- * value, so the UI stays consistent (your real owned count vs. the raised max).
+ * Weapons/utilities (`o3/m1`) enforce their lower normal cap through the method
+ * `o3/m1.c(p1)` = `min((level - requiredLevel) + 1, itemCap)`; the buy gate (`o3/n.D`) refuses
+ * once total-owned (`o3/m1.d`) reaches it. Stubbing `o3/m1.c` to `return 63` lifts that ceiling
+ * to the storage maximum.
+ *
+ * Defence turrets (`o3/n1`) are a separate class with no methods at all: their cap is computed
+ * inline — the same formula — in the buy gate (`o3/q.D`) and the detail panel (`o3/s`) from the
+ * item's data cap `n1.i ^ n1.j`. `o3/q1.readDatum` decodes that cap from the game data (4 for
+ * every turret type) and stores it obfuscated with a random per-item key, so there is no method
+ * to stub; instead the patch overwrites the decoded cap at its source — in `readDatum`, right
+ * where the value is obfuscated — forcing `n1.i ^ n1.j = 63` for every turret. The purchase cost
+ * (`n1.h ^ n1.j`) is a separate write and stays untouched.
+ *
+ * The buy gates then allow purchases until the 6-bit counter fills — and stops exactly there, so
+ * the counter can never overflow/wrap. The item-detail panels and the campaign-load grant read the
+ * same values, so the UI stays consistent (your real owned count vs. the raised max).
  *
  * In-memory only; the save file is never modified.
  */
@@ -259,9 +273,9 @@ val uncapEquipmentPatch = patch(
     execute {
         applyInstallGateBypass()
 
-        // Lift the per-item max-count ceiling to 63 (the 6-bit storage maximum). v0 is the only
-        // declared local (.locals 1), so the early return is valid; the original min() body simply
-        // becomes unreachable.
+        // 1) Weapons/utilities (o3/m1): stub the max-count method to 63 (the 6-bit storage
+        //    maximum). v0 is the only declared local (.locals 1), so the early return is valid;
+        //    the original min() body simply becomes unreachable.
         EquipmentMaxCountFingerprint.method.addInstructions(
             0,
             """
@@ -269,5 +283,30 @@ val uncapEquipmentPatch = patch(
                 return v0
             """.trimIndent(),
         )
+
+        // 2) Defences (o3/n1) never pass through o3/m1.c: the buy gate (o3/q.D) and the detail
+        //    panel (o3/s) compute the cap inline as
+        //        min((level - requiredLevel) + 1, n1.i ^ n1.j)
+        //    and o3/n1 has no methods to stub. readDatum decodes the data cap from the game data
+        //    and stores it obfuscated with a random per-item key (n1.i = data ^ n1.j, where
+        //    n1.j = c1/a.F()), so every consumer reads it back as the raw data value — 4 for all
+        //    turret types. Overwrite the decoded value with 63 right where it lands in v7, between
+        //    the `move-result` and the XOR with the key: n1.i becomes 63 ^ n1.j and every consumer
+        //    computes a cap of 63. The cost (n1.h ^ n1.j) is a separate write, left untouched.
+        val readDatum = ItemDataLoaderFingerprint.method
+        val dataCapWrite = fieldAccess(
+            definingClass = "Lo3/n1;",
+            name = "i",
+            type = "I",
+            opcode = Opcode.IPUT,
+        )
+        // The write sequence is contiguous:
+        //   invoke e0.e() / move-result v7 / iget v8, n1.j / xor v7, v8 / iput n1.i, v7
+        // so the value register (v7) is fed two slots before the iput.
+        val writeIndex = readDatum.instructions.indexOfFirst { dataCapWrite.matches(readDatum, it) }
+        require(writeIndex >= 2) {
+            "REDCON: data-cap write (iput Lo3/n1;->i:I) not found in o3/q1.readDatum"
+        }
+        readDatum.addInstruction(writeIndex - 2, "const/16 v7, 0x3f")
     }
 }

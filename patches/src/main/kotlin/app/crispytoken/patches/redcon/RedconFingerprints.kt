@@ -172,3 +172,42 @@ object EquipmentMaxCountFingerprint : Fingerprint(
     returnType = "I",
     parameters = listOf("Lo3/p1;"),
 )
+
+/**
+ * `o3/q1.readDatum(Lmojo/e0;)V` — the item-definition loader.
+ *
+ * Smali (verified, defence branch — one `o3/n1` turret):
+ *
+ *  n1.j = c1/a.F()        ; a random per-item XOR key
+ *  n1.i = e0.e() ^ n1.j   ; the decoded "data cap", obfuscated with the key
+ *  n1.h = e0.n() ^ n1.j   ; the decoded purchase cost, obfuscated with the key
+ *
+ * Consumers (the buy gate `o3/q.D`, the detail panel `o3/s`) read the cap back
+ * as `n1.i ^ n1.j`, so the random key cancels out and the true data-defined
+ * value — 4 for all three turret types — becomes the effective ownership cap:
+ * `max = min((level - requiredLevel) + 1, n1.i ^ n1.j)`.
+ *
+ * Unlike weapons/utilities (`o3/m1`, whose cap is the stubbable method `m1.c`),
+ * the defence cap formula is inlined at both consumer sites and `o3/n1` declares
+ * no methods at all — so the only place to raise it is here, at the source where
+ * the data cap is decoded.
+ *
+ * `readDatum` is the only method in `o3/q1`; the filter additionally pins the
+ * fingerprint to the defence data-cap write (`iput Lo3/n1;->i:I`, unique within
+ * the method).
+ */
+object ItemDataLoaderFingerprint : Fingerprint(
+    definingClass = "Lo3/q1;",
+    name = "readDatum",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf("Lmojo/e0;"),
+    filters = listOf(
+        fieldAccess(
+            definingClass = "Lo3/n1;",
+            name = "i",
+            type = "I",
+            opcode = Opcode.IPUT,
+        ),
+    ),
+)

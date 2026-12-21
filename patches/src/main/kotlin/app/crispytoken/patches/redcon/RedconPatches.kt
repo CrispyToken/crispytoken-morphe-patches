@@ -579,3 +579,61 @@ private fun patchGridCap(fingerprint: Fingerprint, fieldRef: String, replacement
     }
     method.replaceInstruction(storeIndex - 2, replacement)
 }
+
+/**
+ * Unlocks every perk in the game — the perk customization menu lists the full
+ * catalog for equipping (still up to 4 per fort, as the game intends).
+ *
+ * Perk ownership is the same 6-bit arena bitfield the game uses for equipment
+ * ownership: the perk catalog `o3/i1.d` holds one `o3/l1` entry per perk, each
+ * assigned a sequential slot in `l1.f` during the data load (o3/q1's final
+ * slot-allocation loop). The owned-list UI includes an item when its bitfield
+ * count is > 0 (`o3/b.R0` for equipment, the perk menu the same way), and the
+ * game writes counts with `c1/a.S(base, 6, slot, value)` (`o3/b.r1`). This
+ * patch therefore just marks every catalog entry owned — no effects are
+ * force-activated (unequipped perks stay inert; the Fort mod loader is the
+ * tool for active-everything), and the 4-slot equip design is untouched.
+ *
+ * Implementation: a pin at the top of `mojo/GameLoop.nextFrame(J)V` — the same
+ * proven pattern as the frozen-credits patch — calls
+ * `GameGrants.grantAllPerks(p1)` (extension dex) every frame. The call is
+ * null-guarded, idempotent (constant value, so the arena stops changing after
+ * the first successful pass), and self-healing; `GameGrants` additionally
+ * gates on `q1.g != null` so it can never write before the data loader has
+ * assigned perk slots (slot 0 belongs to the first weapon — writing the
+ * default 0 there would corrupt weapon ownership).
+ *
+ * The arena change persists through the game's own save mechanism like any
+ * legitimately earned perk, so owned perks survive restarts and removing the
+ * patch leaves them owned (vanilla handles that fine — they are just
+ * equippable). In-memory hook; the save file is never directly modified.
+ */
+val allPerksPatch = patch(
+    name = "All perks unlocked (own every perk)",
+    description = "Instantly marks every perk in the game as owned — the perk " +
+        "customization menu lists all of them for equipping (still up to 4 per " +
+        "fort). Unequipped perks do NOT have their effects active (use the Fort " +
+        "mod loader for that). Ownership persists in the normal save like any " +
+        "earned perk; removing this patch leaves the perks owned, which vanilla " +
+        "handles fine. In-memory hook; does not modify the save file.",
+    default = false,
+) {
+    extendWith("extensions/extension.mpe")
+    compatibleWith(COMPATIBILITY_REDCON)
+
+    execute {
+        applyInstallGateBypass()
+
+        GameLoopNextFrameFingerprint.method.addInstructions(
+            0,
+            """
+                sget-object t0, Lq3/b;->j0:Lq3/b;
+                if-eqz t0, :crispyGrantPerksSkip
+                iget-object t0, t0, Lq3/b;->c0:Lo3/p1;
+                if-eqz t0, :crispyGrantPerksSkip
+                invoke-static { t0 }, Lapp/crispytoken/extension/GameGrants;->grantAllPerks(Lo3/p1;)V
+                :crispyGrantPerksSkip
+            """.trimIndent(),
+        )
+    }
+}

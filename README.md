@@ -37,5 +37,3 @@ This project stands on the generous and excellent work of others:
 ## License
 
 CrispyToken Patches are licensed under the [GNU General Public License v3.0](LICENSE).
-
-Based on the [Morphe Patches template](https://github.com/MorpheApp/morphe-patches-template).

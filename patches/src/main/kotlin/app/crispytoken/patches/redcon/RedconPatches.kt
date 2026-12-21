@@ -300,7 +300,7 @@ val frozenCreditsPatch = patch(
  */
 val maxLevelPatch = patch(
     name = "Unlock all equipment",
-    description = " Unlocks every weapon, utility and defense equipment and upgrades by pinning your player level to the maximum 60. (If the menus appear empty, relaunching the game once should fix it) Apply together with "Unlock premium" to include premium-gated content. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
+    description = "Unlocks every weapon, utility and defense equipment and upgrades by pinning your player level to the maximum 60. (If the menus appear empty, relaunching the game once should fix it) Apply together with \"Unlock premium\" to include premium-gated content. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
     default = false,
 ) {
     extendWith("extensions/extension.mpe")
@@ -673,7 +673,7 @@ private fun patchGridCap(fingerprint: Fingerprint, fieldRef: String, replacement
  */
 val allPerksPatch = patch(
     name = "Unlock all perks",
-    description = "Instantly marks every 102 perks in the game as owned, even normally unobtainable ones. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
+    description = "Instantly marks all 102 perks in the game as owned, even normally unobtainable ones. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
     default = false,
 ) {
     extendWith("extensions/extension.mpe")

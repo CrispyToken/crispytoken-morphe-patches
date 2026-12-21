@@ -1,3 +1,9 @@
+## [1.5.0](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.4.4...v1.5.0) (2026-12-21)
+
+### ✨ New Features
+
+* add perk unlock patch ([6890aaf](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/6890aaffe379b55eceb278abc252a0153cb22ad0))
+
 ## [1.4.4](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.4.3...v1.4.4) (2026-12-20)
 
 ### 🐛 Bug Fixes

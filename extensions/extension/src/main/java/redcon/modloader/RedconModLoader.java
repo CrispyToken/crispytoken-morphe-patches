@@ -216,6 +216,15 @@ public final class RedconModLoader {
     }
 
     /**
+     * The isolated save file name used by the save-isolation hooks. Single
+     * source of truth shared by the loader and the patch-level hooks (every
+     * patch in this repo isolates saves via `applySaveIsolation()`).
+     */
+    public static String moddedSaveName() {
+        return MODDED_SAVE_NAME;
+    }
+
+    /**
      * One-time vanilla-save migration (save isolation).
      *
      * The vanilla game keeps a single save in internal storage
@@ -225,7 +234,7 @@ public final class RedconModLoader {
      * catch(Exception), the campaign resets, and the periodic autosave then
      * overwrites the original file.
      *
-     * To make removing the mod-loader patch always safe, the patch redirects
+     * To make removing ANY patch always safe, the patch redirects
      * all save reads/writes to a separate file and this routine seeds it with
      * a raw copy of the vanilla save — once, before the first redirected read
      * (called at the very top of m3/b.l()). The on-disk cipher is

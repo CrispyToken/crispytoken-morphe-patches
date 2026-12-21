@@ -23,7 +23,8 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
  * content gate checks `(arena[d] & requiredMask) == requiredMask`. OR-ing `0b111` into `d` via the
  * checksum-safe `c1/a.K(II)V` therefore unlocks the whole campaign, alternative fortress layouts,
  * and all premium weapons/defenses — the same end state the original Luckypatcher save produced,
- * but achieved with an in-memory code hook that never touches the save file.
+ * but achieved with an in-memory code hook. Save I/O is redirected to an isolated save file by
+ * the shared `applySaveIsolation()` helper, so the vanilla save stays pristine.
  *
  * Two hooks so the bits are set regardless of which path runs first:
  *  - `q3/b.E()`  — the tier getter, invoked during campaign/scene setup.
@@ -33,17 +34,16 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
  * independent integrity verification, so the change is not detectable through normal play.
  */
 val maxPremiumPatch = patch(
-    name = "Max premium (REDCON 1 + 2 + 3)",
-    description = "Unlocks all three premium tiers: the full campaign, alternative fortress " +
-        "layouts, and every premium weapon and defense (SIRIUS, HYPERION, TARTARUS, Laser " +
-        "Defense, Nuclear Reactor, Tactical Nuke ICBM, Scrambler, Advanced Kinetic Shield). " +
-        "In-memory hook; does not modify the save file.",
+    name = "Unlock premium",
+    description = "Unlocks the maximum premium tier with all corresponding benefits. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
     default = false,
 ) {
+    extendWith("extensions/extension.mpe")
     compatibleWith(COMPATIBILITY_REDCON)
 
     execute {
         applyInstallGateBypass()
+        applySaveIsolation()
 
         // Hook 1: q3/b.E() — premium-tier getter, called during scene/campaign setup.
         // p0 = this (q3/b). Set arena[this.c0.d] |= 0b111 before the original body runs.
@@ -107,6 +107,118 @@ private fun applyInstallGateBypass() {
 }
 
 /**
+ * Silently applies save isolation — the guarantee that the player's vanilla
+ * save is left completely alone whenever ANY patch from this repo is active.
+ *
+ * The vanilla game keeps ONE save (internal storage file "1", legacy fallback
+ * "0"). With any patch enabled, the whole session is redirected to a separate
+ * file "1_modded", seeded once with a raw copy of the vanilla save (the
+ * on-disk cipher is slot-independent, so a raw copy is valid):
+ *
+ *   a. `m3/b.l` (game-data load) — at the very top, calls
+ *      `RedconModLoader.migrateSaveIfAbsent()`: the one-time vanilla→modded
+ *      copy. The `.modded-v2` marker (internal storage) keeps it from
+ *      re-firing over legitimate modded progress. Runs before any redirected
+ *      read.
+ *   b. `Platform.g0` (save reader) — overwrites the computed filename with
+ *      `RedconModLoader.moddedSaveName()`.
+ *   c. `m3/b.q` (save writer) — same overwrite; the ".tmp" name and the
+ *      rename target both derive from the overwritten register.
+ *
+ * The Platform.S cache keys stay on the original slot int on both sides.
+ * Removing ALL patches then leaves vanilla reading the pristine "1" — the
+ * original game, loading the original save that never saw any interference
+ * from any patch.
+ *
+ * Every patch calls this at the start of its `execute` (plus
+ * `extendWith("extensions/extension.mpe")` for the two helper methods).
+ * Each hook is guarded against double-insertion: when several patches are
+ * enabled together, the first one installs them and the rest skip.
+ */
+private fun applySaveIsolation() {
+    val loader = "Lredcon/modloader/RedconModLoader;"
+
+    // a) One-time vanilla→modded seed, at the very top of the game-data load,
+    //    before any redirected read.
+    if (!hasLoaderCall(GameDataStoredFingerprint, "migrateSaveIfAbsent")) {
+        GameDataStoredFingerprint.method.addInstruction(
+            0,
+            "invoke-static { }, $loader->migrateSaveIfAbsent()V",
+        )
+    }
+
+    // b) Reader redirect — overwrite the filename computed in Platform.g0.
+    val saveReader = PlatformSaveReadFingerprint
+    if (!hasLoaderCall(saveReader, "moddedSaveName")) {
+        val reader = saveReader.method
+        val readNameIdx = reader.instructions.indexOfFirst { instr ->
+            instr.opcode == Opcode.INVOKE_STATIC &&
+                instr is ReferenceInstruction &&
+                (instr.reference as? MethodReference)?.let {
+                    it.definingClass == "Ljava/lang/String;" && it.name == "valueOf" &&
+                        it.returnType == "Ljava/lang/String;" &&
+                        it.parameterTypes == listOf("I")
+                } == true
+        }
+        require(readNameIdx >= 0) {
+            "REDCON: save-reader filename computation (String.valueOf(I)) not found in Platform.g0"
+        }
+        require(reader.instructions[readNameIdx + 1].opcode == Opcode.MOVE_RESULT_OBJECT) {
+            "REDCON: expected move-result-object after valueOf in Platform.g0"
+        }
+        // NOTE: addInstructions (plural) — the singular form silently drops
+        // everything after the first instruction.
+        reader.addInstructions(
+            readNameIdx + 2,
+            """
+                invoke-static { }, $loader->moddedSaveName()Ljava/lang/String;
+                move-result-object v1
+            """.trimIndent(),
+        )
+    }
+
+    // c) Writer redirect — same overwrite in m3/b.q.
+    val saveWriter = GameSaveWriterFingerprint
+    if (!hasLoaderCall(saveWriter, "moddedSaveName")) {
+        val writer = saveWriter.method
+        val writeNameIdx = writer.instructions.indexOfFirst { instr ->
+            instr.opcode == Opcode.INVOKE_STATIC &&
+                instr is ReferenceInstruction &&
+                (instr.reference as? MethodReference)?.let {
+                    it.definingClass == "Ljava/lang/String;" && it.name == "valueOf" &&
+                        it.returnType == "Ljava/lang/String;" &&
+                        it.parameterTypes == listOf("I")
+                } == true
+        }
+        require(writeNameIdx >= 0) {
+            "REDCON: save-writer filename computation (String.valueOf(I)) not found in m3/b.q"
+        }
+        require(writer.instructions[writeNameIdx + 1].opcode == Opcode.MOVE_RESULT_OBJECT) {
+            "REDCON: expected move-result-object after valueOf in m3/b.q"
+        }
+        writer.addInstructions(
+            writeNameIdx + 2,
+            """
+                invoke-static { }, $loader->moddedSaveName()Ljava/lang/String;
+                move-result-object v3
+            """.trimIndent(),
+        )
+    }
+}
+
+/**
+ * True when [fingerprint]'s method already contains a call to
+ * `RedconModLoader.[name]` — the double-insertion guard for
+ * [applySaveIsolation] when several patches are applied together.
+ */
+private fun hasLoaderCall(fingerprint: Fingerprint, name: String): Boolean = fingerprint.method.instructions.any { instr ->
+    instr is ReferenceInstruction &&
+        (instr.reference as? MethodReference)?.let {
+            it.definingClass == "Lredcon/modloader/RedconModLoader;" && it.name == name
+        } == true
+}
+
+/**
  * Freezes the player's credits — REDCON's actual "money" currency — at a configurable amount.
  *
  * Credits are stored in the state arena at the offset held in `o3/p1.f` (the value is
@@ -116,15 +228,15 @@ private fun applyInstallGateBypass() {
  * The patch injects a pin at the top of the engine's per-frame driver `mojo/GameLoop.nextFrame(J)V`:
  * every frame it re-writes `arena[f] = <amount>` via the game's own state singleton `q3/b.j0.c0`,
  * so the balance can never fall. The pin is null-guarded — skipped until the campaign state exists
- * — so boot/menu frames are untouched. In-memory only; the save file is never modified.
+ * — so boot/menu frames are untouched. In-memory only; save I/O is redirected to the isolated
+ * `1_modded` save file by `applySaveIsolation()`, so the vanilla save stays pristine.
  */
 val frozenCreditsPatch = patch(
-    name = "Frozen credits (infinite money)",
-    description = "Pins your credit balance — REDCON's money currency — at the chosen amount " +
-        "every frame, so it cannot drop no matter what you spend. In-memory hook; does not " +
-        "modify the save file.",
+    name = "Infinite credits",
+    description = "Pins your credit balance at the chosen number. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
     default = false,
 ) {
+    extendWith("extensions/extension.mpe")
     compatibleWith(COMPATIBILITY_REDCON)
 
     val frozenAmount by intOption(
@@ -137,6 +249,7 @@ val frozenCreditsPatch = patch(
 
     execute {
         applyInstallGateBypass()
+        applySaveIsolation()
 
         val amount = (frozenAmount ?: 999999).coerceIn(0, Int.MAX_VALUE)
         GameLoopNextFrameFingerprint.method.addInstructions(
@@ -182,21 +295,20 @@ val frozenCreditsPatch = patch(
  *    dependency: the menus no longer wait on their own initialization catching the pinned state, nor
  *    on the one-time campaign-load grant (`q3/b.T`) having run.
  *
- * 60 is the hard maximum, so this is a fixed pin with no option. In-memory only; the save file is
- * never modified.
+ * 60 is the hard maximum, so this is a fixed pin with no option. In-memory only; save I/O is
+ * redirected to the isolated `1_modded` save file by `applySaveIsolation()`.
  */
 val maxLevelPatch = patch(
-    name = "Max level (unlock all equipment)",
-    description = "Pins your player level to 60 — the game's maximum — shows level 60 in the HUD, " +
-        "and makes every weapon, defense and upgrade available in the equipment menus right away. " +
-        "Pair with Max premium for any remaining premium-gated content. In-memory hook; does not " +
-        "modify the save file.",
+    name = "Unlock all equipment",
+    description = " Unlocks every weapon, utility and defense equipment and upgrades by pinning your player level to the maximum 60. (If the menus appear empty, relaunching the game once should fix it) Apply together with "Unlock premium" to include premium-gated content. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
     default = false,
 ) {
+    extendWith("extensions/extension.mpe")
     compatibleWith(COMPATIBILITY_REDCON)
 
     execute {
         applyInstallGateBypass()
+        applySaveIsolation()
 
         // 1) Stub the XP→level derivation. f(I)I is a threshold-array scan capped at 60; forcing it
         //    to return 60 makes every derived level — including the cached display field A in the
@@ -265,19 +377,20 @@ val maxLevelPatch = patch(
  * the counter can never overflow/wrap. The item-detail panels and the campaign-load grant read the
  * same values, so the UI stays consistent (your real owned count vs. the raised max).
  *
- * In-memory only; the save file is never modified.
+ * In-memory only; save I/O is redirected to the isolated `1_modded` save file by
+ * `applySaveIsolation()`.
  */
 val uncapEquipmentPatch = patch(
-    name = "Unlimited equipment (uncap ownership)",
-    description = "Removes the per-item ownership cap on every weapon, defense and utility, so you " +
-        "can buy and install far more of each than the game normally allows — up to 63 per item, " +
-        "the save-format maximum. In-memory hook; does not modify the save file.",
+    name = "Unlimited equipment",
+    description = "Raises the per-item ownership cap on every weapon, utility and defense turret up to maximum 63 per item. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
     default = false,
 ) {
+    extendWith("extensions/extension.mpe")
     compatibleWith(COMPATIBILITY_REDCON)
 
     execute {
         applyInstallGateBypass()
+        applySaveIsolation()
 
         // 1) Weapons/utilities (o3/m1): stub the max-count method to 63 (the 6-bit storage
         //    maximum). v0 is the only declared local (.locals 1), so the early return is valid;
@@ -343,12 +456,14 @@ val uncapEquipmentPatch = patch(
  *     vanilla AND modded — actually load. Orphans are still discarded safely
  *     and mod-shrunk forts are sanitized.
  *  4. Five `const/16 0x20` → `0x40` grid-cell array caps (32 → 64 cells).
- *  5. Save isolation — filename redirects in `Platform.g0` / `m3/b.q` plus a
- *     one-time vanilla-save copy at the very top of `m3/b.l`.
+ *  5. Save isolation — shared helper `applySaveIsolation()`, now applied by
+ *     EVERY patch in this repo: filename redirects in `Platform.g0` /
+ *     `m3/b.q` plus a one-time vanilla-save copy at the very top of `m3/b.l`.
  *
  * The loader dex travels inside the patch via
- * `extendWith("extensions/extension.mpe")` and is injected into the APK only
- * when this patch is enabled.
+ * `extendWith("extensions/extension.mpe")` and is injected into the APK
+ * whenever any patch in this repo is enabled (every patch shares the same
+ * extension — the mod loader plus the save-isolation and perk-grant helpers).
  *
  * **Mods directory** (created on first launch; app-specific external storage, so
  * no runtime permissions are needed):
@@ -361,8 +476,9 @@ val uncapEquipmentPatch = patch(
  * **Save compatibility**: this patch isolates the modded session in its own
  * save file (`1_modded` in internal storage, seeded once with a raw copy of
  * the vanilla save — the on-disk cipher is slot-independent, so a raw copy is
- * valid). Your original save file is NEVER touched while the patch is enabled,
- * so removing the patch is always safe: vanilla loads the pristine original.
+ * valid). Your original save file is NEVER touched while any patch is enabled
+ * (save isolation is shared by every patch — see `applySaveIsolation`),
+ * so removing the patches is always safe: vanilla loads the pristine original.
  * This matters because the vanilla failure mode is destructive — its save
  * parser swallows the orphan-fort NPE (m3/b.l's catch), resets the campaign,
  * and the periodic autosave then overwrites the original file.
@@ -376,12 +492,8 @@ val uncapEquipmentPatch = patch(
  * play resumes the modded timeline (the two timelines never merge).
  */
 val fortModsPatch = patch(
-    name = "Fort mod loader (JSON mods)",
-    description = "Loads JSON fortress mods from Android/media/net.hexage.redcon/mods/ — " +
-        "edit any vanilla fort or add new playable ones to the Layouts menu, using the same " +
-        "mod files as the Redcon-modloader project. Raises the grid limit to 64 cells and " +
-        "isolates your modded progress in a separate save file, so your original save stays " +
-        "pristine and removing this patch is always safe. Check mods/modloader.log.",
+    name = "Fort mod loader",
+    description = "Injects a loader mechanism for JSON fortress mods from `Android/media/net.hexage.redcon/mods/`. Edit any vanilla fort or add new playable ones to the Layouts menu. Uses the same mod files as Mavanha's `Redcon-modloader` project on GitHub. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
     default = false,
 ) {
     extendWith("extensions/extension.mpe")
@@ -434,60 +546,10 @@ val fortModsPatch = patch(
             "invoke-static { }, $loader->onGameDataLoaded()V",
         )
 
-        // 2b) Save isolation — the vanilla game keeps ONE save (internal
-        //     storage file "1", legacy fallback "0") and its failure mode on
-        //     modded saves is DESTRUCTIVE: the orphan-fort NPE is swallowed by
-        //     m3/b.l()'s catch(Exception), the campaign resets, and the
-        //     periodic autosave overwrites the original file. So redirect the
-        //     whole modded session to its own save file:
-        //       a. seed "1_modded" with a raw copy of the vanilla save, at the
-        //          very top of the game-data load (before any redirected read);
-        //       b. reader  Platform.g0 — overwrite the computed filename;
-        //       c. writer  m3/b.q   — same overwrite (the ".tmp" name and the
-        //          rename target both derive from the overwritten register).
-        //     The Platform.S cache keys stay on the original slot int on both
-        //     sides. Removing the patch then leaves vanilla reading the
-        //     pristine "1".
-        //     NOTE: "1_modded" must stay in sync with
-        //     RedconModLoader.MODDED_SAVE_NAME.
-        val moddedSave = "1_modded"
-        gameDataStore.addInstruction(0, "invoke-static { }, $loader->migrateSaveIfAbsent()V")
-
-        val saveReader = PlatformSaveReadFingerprint.method
-        val readNameIdx = saveReader.instructions.indexOfFirst { instr ->
-            instr.opcode == Opcode.INVOKE_STATIC &&
-                instr is ReferenceInstruction &&
-                (instr.reference as? MethodReference)?.let {
-                    it.definingClass == "Ljava/lang/String;" && it.name == "valueOf" &&
-                        it.returnType == "Ljava/lang/String;" &&
-                        it.parameterTypes == listOf("I")
-                } == true
-        }
-        require(readNameIdx >= 0) {
-            "REDCON: save-reader filename computation (String.valueOf(I)) not found in Platform.g0"
-        }
-        require(saveReader.instructions[readNameIdx + 1].opcode == Opcode.MOVE_RESULT_OBJECT) {
-            "REDCON: expected move-result-object after valueOf in Platform.g0"
-        }
-        saveReader.addInstruction(readNameIdx + 2, "const-string v1, \"$moddedSave\"")
-
-        val saveWriter = GameSaveWriterFingerprint.method
-        val writeNameIdx = saveWriter.instructions.indexOfFirst { instr ->
-            instr.opcode == Opcode.INVOKE_STATIC &&
-                instr is ReferenceInstruction &&
-                (instr.reference as? MethodReference)?.let {
-                    it.definingClass == "Ljava/lang/String;" && it.name == "valueOf" &&
-                        it.returnType == "Ljava/lang/String;" &&
-                        it.parameterTypes == listOf("I")
-                } == true
-        }
-        require(writeNameIdx >= 0) {
-            "REDCON: save-writer filename computation (String.valueOf(I)) not found in m3/b.q"
-        }
-        require(saveWriter.instructions[writeNameIdx + 1].opcode == Opcode.MOVE_RESULT_OBJECT) {
-            "REDCON: expected move-result-object after valueOf in m3/b.q"
-        }
-        saveWriter.addInstruction(writeNameIdx + 2, "const-string v3, \"$moddedSave\"")
+        // 2b) Save isolation — shared helper, now applied by every patch in
+        //     this repo (see applySaveIsolation): the vanilla save stays
+        //     pristine while any patch is active.
+        applySaveIsolation()
 
         // 3) Safe saved-fort loading — replace q3/b.O's fort loop. Strategy
         //    (no label surgery needed):
@@ -604,18 +666,14 @@ private fun patchGridCap(fingerprint: Fingerprint, fieldRef: String, replacement
  * default 0 there would corrupt weapon ownership).
  *
  * The arena change persists through the game's own save mechanism like any
- * legitimately earned perk, so owned perks survive restarts and removing the
- * patch leaves them owned (vanilla handles that fine — they are just
- * equippable). In-memory hook; the save file is never directly modified.
+ * legitimately earned perk, so owned perks survive restarts. (Save isolation
+ * is active — every patch in this repo isolates saves — so that means perks
+ * persist in the modded save; removing ALL patches returns to the vanilla
+ * timeline.) In-memory hook; the vanilla save is never modified.
  */
 val allPerksPatch = patch(
-    name = "All perks unlocked (own every perk)",
-    description = "Instantly marks every perk in the game as owned — the perk " +
-        "customization menu lists all of them for equipping (still up to 4 per " +
-        "fort). Unequipped perks do NOT have their effects active (use the Fort " +
-        "mod loader for that). Ownership persists in the normal save like any " +
-        "earned perk; removing this patch leaves the perks owned, which vanilla " +
-        "handles fine. In-memory hook; does not modify the save file.",
+    name = "Unlock all perks",
+    description = "Instantly marks every 102 perks in the game as owned, even normally unobtainable ones. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
     default = false,
 ) {
     extendWith("extensions/extension.mpe")
@@ -623,6 +681,7 @@ val allPerksPatch = patch(
 
     execute {
         applyInstallGateBypass()
+        applySaveIsolation()
 
         GameLoopNextFrameFingerprint.method.addInstructions(
             0,

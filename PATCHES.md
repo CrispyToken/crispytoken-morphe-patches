@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.5.0** (`main`) · **6 patches** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.5.1** (`main`) · **6 patches** across **1 app** · back to [README](README.md)
 
 ---
 
@@ -10,11 +10,11 @@
 
 | Patch | Details |
 |---|---|
-| **All perks unlocked (own every perk)** | Instantly marks every perk in the game as owned — the perk customization menu lists all of them for equipping (still up to 4 per fort). Unequipped perks do NOT have their effects active (use the Fort mod loader for that). Ownership persists in the normal save like any earned perk; removing this patch leaves the perks owned, which vanilla handles fine. In-memory hook; does not modify the save file. |
-| **Fort mod loader (JSON mods)** | Loads JSON fortress mods from Android/media/net.hexage.redcon/mods/ — edit any vanilla fort or add new playable ones to the Layouts menu, using the same mod files as the Redcon-modloader project. Raises the grid limit to 64 cells and isolates your modded progress in a separate save file, so your original save stays pristine and removing this patch is always safe. Check mods/modloader.log. |
-| **Frozen credits (infinite money)** | Pins your credit balance — REDCON's money currency — at the chosen amount every frame, so it cannot drop no matter what you spend. In-memory hook; does not modify the save file.<br><sub>Options: Frozen credit amount</sub> |
-| **Max level (unlock all equipment)** | Pins your player level to 60 — the game's maximum — shows level 60 in the HUD, and makes every weapon, defense and upgrade available in the equipment menus right away. Pair with Max premium for any remaining premium-gated content. In-memory hook; does not modify the save file. |
-| **Max premium (REDCON 1 + 2 + 3)** | Unlocks all three premium tiers: the full campaign, alternative fortress layouts, and every premium weapon and defense (SIRIUS, HYPERION, TARTARUS, Laser Defense, Nuclear Reactor, Tactical Nuke ICBM, Scrambler, Advanced Kinetic Shield). In-memory hook; does not modify the save file. |
-| **Unlimited equipment (uncap ownership)** | Removes the per-item ownership cap on every weapon, defense and utility, so you can buy and install far more of each than the game normally allows — up to 63 per item, the save-format maximum. In-memory hook; does not modify the save file. |
+| **Fort mod loader** | Injects a loader mechanism for JSON fortress mods from `Android/media/net.hexage.redcon/mods/`. Edit any vanilla fort or add new playable ones to the Layouts menu. Uses the same mod files as Mavanha's `Redcon-modloader` project on GitHub. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save. |
+| **Infinite credits** | Pins your credit balance at the chosen number. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.<br><sub>Options: Frozen credit amount</sub> |
+| **Unlimited equipment** | Raises the per-item ownership cap on every weapon, utility and defense turret up to maximum 63 per item. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save. |
+| **Unlock all equipment** | Unlocks every weapon, utility and defense equipment and upgrades by pinning your player level to the maximum 60. (If the menus appear empty, relaunching the game once should fix it) Apply together with "Unlock premium" to include premium-gated content. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save. |
+| **Unlock all perks** | Instantly marks all 102 perks in the game as owned, even normally unobtainable ones. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save. |
+| **Unlock premium** | Unlocks the maximum premium tier with all corresponding benefits. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save. |
 
 ---

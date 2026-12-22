@@ -284,7 +284,7 @@ val frozenCreditsPatch = patch(
  *     `A`. Pinning `arena[h]` alone therefore left the on-screen level stuck at the real value (the
  *     original bug: the HUD kept showing 52 even though the gate was already satisfied).
  *
- * This patch therefore does three things:
+ * This patch therefore does four things:
  *  - stubs `o3/p1.f(I)I` to `return 60`, so every XP→level derivation — and thus both HUD widgets —
  *    reports the maximum;
  *  - re-writes `arena[h] = 60` every frame at the top of `mojo/GameLoop.nextFrame(J)V` through the
@@ -293,14 +293,19 @@ val frozenCreditsPatch = patch(
  *  - stubs the availability gate `o3/m1.e(Lo3/p1;)Z` to `return true`, so every weapon/defense/
  *    utility is offered in the equipment menus unconditionally. This removes the last timing
  *    dependency: the menus no longer wait on their own initialization catching the pinned state, nor
- *    on the one-time campaign-load grant (`q3/b.T`) having run.
+ *    on the one-time campaign-load grant (`q3/b.T`) having run;
+ *  - injects the boss-only KRANZ CANNON (`room#master_x`, GID 483 — a layout-only room never loaded
+ *    as a catalog item) as a synthetic item at the `q1.g` ready-gate store inside `o3/q1.readDatum`,
+ *    taking the next free slot (204) without shifting existing slots (save-safe), and grants its
+ *    ownership every frame via a grant-if-absent pin merged into the level pin above. The PoC that
+ *    proved item-pool injection works; see redcon_docs/04-item-system.md.
  *
  * 60 is the hard maximum, so this is a fixed pin with no option. In-memory only; save I/O is
  * redirected to the isolated `1_modded` save file by `applySaveIsolation()`.
  */
 val maxLevelPatch = patch(
     name = "Unlock all equipment",
-    description = "Unlocks every weapon, utility and defense equipment and upgrades by pinning your player level to the maximum 60. (If the menus appear empty, relaunching the game once should fix it) Apply together with \"Unlock premium\" to include premium-gated content. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
+    description = "Unlocks every weapon, utility and defense equipment and upgrades by pinning your player level to the maximum 60. Also adds the boss-only KRANZ CANNON to your weapons list as a new item. (If the menus appear empty, relaunching the game once should fix it) Apply together with \"Unlock premium\" to include premium-gated content. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
     default = false,
 ) {
     extendWith("extensions/extension.mpe")
@@ -322,19 +327,24 @@ val maxLevelPatch = patch(
             """.trimIndent(),
         )
 
-        // 2) Pin the stored level arena[h] = 60 every frame — this is what the equipment gate
-        //    o3/m1.e actually reads. Null-guarded via q3/b.j0.c0 so boot/menu frames are skipped.
+        // 2) Per-frame state pin (merged): grant the injected KRANZ CANNON ownership
+        //    (grant-if-absent — never stomps a game-written count) AND pin the stored
+        //    level arena[h] = 60 (what the equipment gate o3/m1.e actually reads).
+        //    One shared null-guard via q3/b.j0.c0 so boot/menu frames are skipped.
+        //    Register flow: t0 = player for the grantKranz call, then t0 is reloaded
+        //    with p1.h for the level pin — no extra temp register needed.
         GameLoopNextFrameFingerprint.method.addInstructions(
             0,
             """
                 sget-object t0, Lq3/b;->j0:Lq3/b;
-                if-eqz t0, :crispyPinLevelSkip
+                if-eqz t0, :crispyPinSkip
                 iget-object t0, t0, Lq3/b;->c0:Lo3/p1;
-                if-eqz t0, :crispyPinLevelSkip
+                if-eqz t0, :crispyPinSkip
+                invoke-static { t0 }, Lapp/crispytoken/extension/GameGrants;->grantKranz(Lo3/p1;)V
                 iget t0, t0, Lo3/p1;->h:I
                 const/16 t1, 0x3c
                 invoke-static { t0, t1 }, Lc1/a;->R(II)V
-                :crispyPinLevelSkip
+                :crispyPinSkip
             """.trimIndent(),
         )
 
@@ -349,6 +359,34 @@ val maxLevelPatch = patch(
                 const/4 v0, 0x1
                 return v0
             """.trimIndent(),
+        )
+
+        // 4) Inject the KRANZ CANNON item — right after the `q1.g` ready-gate store
+        //    (the `this.g = new o1[...]` iput). At that point: all slots allocated,
+        //    h[] registry filled, ready gate set — and the o1 loop + return-void
+        //    follow by PURE fall-through, so no jump can skip the insert (inserting
+        //    before the final return-void does NOT work: the o1 loop's exit `if-ge`
+        //    jumps to the label attached to return-void — the documented label trap).
+        //    The call takes p0 (this) and needs no temp registers. Injection precedes
+        //    the save-load arena sizing in m3/b (which runs after readDatum returns),
+        //    so i1.g.length = 205 is what the arena math sees.
+        //
+        //    Matching note: reference-only match (the hasLoaderCall shape) — Morphe's
+        //    instruction opcode stringifies differently from dexlib2's Opcode enum, so
+        //    an `opcode ==` guard silently never matches. The first FieldReference to
+        //    q1.g in the method IS the store (verified: index 319, ahead of the two
+        //    q1.g loads at 320/326).
+        val readDatum = ItemDataLoaderFingerprint.method
+        val gStore = readDatum.instructions.indexOfFirst { instr ->
+            instr is ReferenceInstruction &&
+                (instr.reference as? FieldReference)?.let {
+                    it.definingClass == "Lo3/q1;" && it.name == "g"
+                } == true
+        }
+        require(gStore >= 0) { "REDCON: q1.g ready-gate store not found in q1.readDatum" }
+        readDatum.addInstruction(
+            gStore + 1,
+            "invoke-static { p0 }, Lapp/crispytoken/extension/GameGrants;->injectItem(Lo3/q1;)V",
         )
     }
 }

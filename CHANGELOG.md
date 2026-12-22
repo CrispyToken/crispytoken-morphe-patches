@@ -1,3 +1,9 @@
+## [1.6.0-dev.1](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.5.1...v1.6.0-dev.1) (2026-12-22)
+
+### ✨ New Features
+
+* Expand equipment unlock patch to include Kranz Cannon ([0bdd1e1](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/0bdd1e1540e035d5be7d1ed96b869fb02f0bb9a2))
+
 ## [1.5.1](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.5.0...v1.5.1) (2026-12-21)
 
 ### 🐛 Bug Fixes

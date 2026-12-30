@@ -20,7 +20,7 @@ import java.util.Map;
 
 public final class RedconModLoader {
     private static final String TAG = "RedconModLoader";
-    private static final byte SCENE_ITEM_VISUAL = 94; // 0x5E in v2.2.0
+    private static final byte SCENE_ITEM_VISUAL = 95; // 0x5F in 2.3.2
     private static final int[] DEFAULT_FAMILY_ICONS = {45, 65, 61, 57, 41, 49, 53};
 
     /**
@@ -531,7 +531,7 @@ public final class RedconModLoader {
             if (item == null || item.e == null) continue;
             nm node = item.e;
             byte b = item.c;
-            if (b == 96) {
+            if (b == 97) {
                 if ((node.k & 0xFFFFFF) == 0xFFFFFF) {
                     turretCount++;
                 } else {
@@ -542,7 +542,7 @@ public final class RedconModLoader {
                     if (px > maxX) maxX = px;
                     if (py > maxY) maxY = py;
                 }
-            } else if (b == 97 && node.m == 200) {
+            } else if (b == 98 && node.m == 200) {
                 z.w = (short) node.i;
                 z.x = (short) node.j;
                 z.y = node.e;
@@ -562,7 +562,7 @@ public final class RedconModLoader {
 
         for (int i = 0; i < items.length; i++) {
             lm item = items[i];
-            if (item == null || item.e == null || item.c != 96) continue;
+            if (item == null || item.e == null || item.c != 97) continue;
             nm node = item.e;
             int px = (int) node.i;
             int py = (int) node.j;
@@ -974,10 +974,25 @@ public final class RedconModLoader {
     // out-of-bounds rooms/turrets after resizing a modded fort!
     // -----------------------------------------------------------------------
     private static Object lookupHashObject(long key) {
-        if (key == 0L || dc.R == null) return null;
-        int idx = dc.R.a(key);
-        if (idx >= 0 && dc.R.g != null && idx < dc.R.g.length) {
-            return dc.R.g[idx];
+        if (key == 0L) return null;
+        if (dc.R != null) {
+            int idx = dc.R.a(key);
+            if (idx >= 0 && dc.R.g != null && idx < dc.R.g.length) {
+                return dc.R.g[idx];
+            }
+        }
+        // Some initialization paths can leave dc.R unresolved while l6.b is
+        // available. The global table carries the same exact 64-bit stream IDs,
+        // so use it as a fallback instead of discarding every saved fort.
+        l6[] tbl = l6.b;
+        if (tbl != null) {
+            for (int i = 0; i < tbl.length; i++) {
+                l6 obj = tbl[i];
+                if (obj == null) continue;
+                if (obj instanceof tg && ((tg) obj).w == key) return obj;
+                if (obj instanceof zk && ((zk)obj).w == key) return obj;
+                if (obj instanceof ud && ((ud)obj).d == key) return obj;
+            }
         }
         return null;
     }

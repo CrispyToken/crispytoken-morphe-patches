@@ -1,4 +1,3 @@
-package redcon.modloader;
 import java.util.HashMap;
 import java.util.Map;
 

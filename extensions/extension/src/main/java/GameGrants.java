@@ -1,11 +1,3 @@
-package app.crispytoken.extension;
-
-import o3.i1;
-import o3.j1;
-import o3.l1;
-import o3.m1;
-import o3.p1;
-import o3.q1;
 
 /**
  * In-game grant helpers invoked from bytecode that Morphe patches insert.
@@ -25,14 +17,10 @@ public final class GameGrants {
      * customization menu so the player can equip any of them (still 4 per fort).
      *
      * Perk ownership uses the same 6-bit arena bitfield as equipment ownership:
-     * the perk catalog {@code o3/i1.d} holds one {@code o3/l1} entry per perk;
-     * each entry gets a sequential slot index in {@code l1.f} during the data
-     * load (o3/q1's final slot-allocation loop, after weapons/utilities/defenses/
-     * forts); ownership is read with {@code c1/a.t(p1.m, 6, l1.f)} and written
-     * with {@code c1/a.S(p1.m, 6, l1.f, value)} — owned means value > 0. This
-     * mirrors exactly what the game itself does when a perk is earned (o3/b.r1
-     * writes counts the same way) and what the owned-list UI reads (o3/b.R0
-     * includes items whose count is > 0).
+     * the catalog is {@code ae.d}; each {@code de} entry inherits its slot from
+     * {@code be.e}. Ownership is read with {@code ra.J(je.m, 6, slot)} and
+     * written with {@code ra.a0(je.m, 6, slot, value)}; owned means value > 0.
+     * This mirrors the game's own ownership writes and owned-list reads.
      *
      * Called every frame from the GameLoop.nextFrame pin, idempotently: the
      * value written is constant (1), so after the first successful pass the
@@ -44,39 +32,39 @@ public final class GameGrants {
      * In-memory only; the arena change persists through the game's own save
      * mechanism like any legitimately earned perk.
      */
-    public static void grantAllPerks(o3.p1 player) {
+    public static void grantAllPerks(je player) {
         try {
             if (player == null) {
                 return;
             }
-            o3.q1 data = player.a;
+            me data = player.a;
             if (data == null) {
                 return;
             }
-            // q1.g (the o1 catalog) is assigned by the data loader immediately
+            // me.f (the ie catalog) is assigned by the data loader immediately
             // AFTER the perk slot-allocation loop completes. While it is null,
-            // l1.f values are still their default 0 — and bitfield slot 0
+            // be.e values are still their default 0 — and bitfield slot 0
             // belongs to the first weapon's ownership count — so granting then
             // would corrupt weapon ownership. This gate makes that impossible.
-            if (data.g == null) {
+            if (data.f == null) {
                 return;
             }
-            i1 catalog = data.f;
+            ae catalog = data.e;
             if (catalog == null) {
                 return;
             }
-            l1[] perks = catalog.d;
+            de[] perks = catalog.d;
             if (perks == null) {
                 return;
             }
             int base = player.m;
             for (int i = 0; i < perks.length; i++) {
-                l1 perk = perks[i];
-                // perk.f > 0: a positive slot proves q1 assigned it (perks are
+                de perk = perks[i];
+                // be.e.e > 0: a positive slot proves me assigned it (perks are
                 // allocated after all other item types, so slot 0 is never a
                 // perk). Unassigned entries still carry the default 0.
-                if (perk != null && perk.f > 0) {
-                    c1.a.S(base, 6, perk.f, 1);
+                if (perk != null && perk.e > 0) {
+                    ra.a0(base, 6, perk.e, 1);
                 }
             }
         } catch (Throwable ignored) {
@@ -105,12 +93,12 @@ public final class GameGrants {
     // then overrides: b=283 (free base id; h[] has 410 entries, max in use
     // 402), g=483 (KRANZ graphics -> name + boss stats resolve from the
     // graphics object), c=0/d=0 (NO level/premium requirements — instantly
-    // available), o=true (offensive-weapons list i1.b), f=slot.
+    // available), o=true (offensive-weapons list ae.b), f=slot.
     // --------------------------------------------------------------------
 
     private static int sKranzSlot = -1;
 
-    /** Base id reserved for the injected Kranz item (free in 2.2.0; h[] max is 402). */
+    /** Base id reserved for the injected Kranz item; retained for 2.3.2 pending device confirmation. */
     private static final int KRANZ_B = 283;
 
     /** Graphics object of room#master_x (GID 0x01E3 = 483) — name + stats source. */
@@ -120,97 +108,94 @@ public final class GameGrants {
     private static final int OMEGA_B = 280;
 
     /**
-     * Hard ceiling: with g.length items the ownership region is
-     * ceil((g.length+1)*6/32) ints after appending one; past 207 total the
-     * region would grow to 40 ints and overflow the 64-int arena budget
-     * (18 scalars + 40 + j-region > 64). Refuse rather than risk corruption.
+     * Conservative ceiling for the 2.3.2 arena: ra.C has 64 ints and dc.p
+     * makes 18 scalar allocations before ownership. Ownership uses
+     * ceil(g.length * 6 / 32) ints; 204 and 205 both need 39, 208 also needs
+     * 39, and 209 needs 40. The guard refuses an initial length > 207, so
+     * the maximum injected total is 208. The second region still needs
+     * full-layout/device validation.
      */
     private static final int MAX_SAFE_LENGTH = 207;
 
     /**
      * Injects the synthetic KRANZ CANNON item into the catalog. Called at the
-     * very end of o3/q1.readDatum (after all slot allocation and the h[]
-     * registry fill), i.e. BEFORE the save-load arena sizing in m3/b reads
-     * i1.g.length — so p1.l and the ownership region both account for the
-     * extra item. Idempotent via the h[KRANZ_B] registry check (readDatum can
-     * run twice at boot). Never throws — a failed injection just means no
-     * Kranz item this session.
+     * end of me.readDatum after slot allocation and the ae.h registry fill,
+     * before dc.p sizes the ownership region from ae.g.length. Idempotent via
+     * the ae.h[KRANZ_B] registry check. Never throws; failure only skips Kranz.
      */
-    public static void injectItem(o3.q1 data) {
+    public static void injectItem(me data) {
         try {
             if (data == null) {
                 return;
             }
-            i1 catalog = data.f;
+            ae catalog = data.e;
             if (catalog == null) {
                 return;
             }
-            j1[] g = catalog.g;
+            be[] g = catalog.g;
             if (g == null) {
                 return;
             }
             // Registry-first idempotency: if this catalog instance already has
             // the item (double load, or a rebuilt catalog), just re-sync the
             // slot static — never duplicate, never skip a fresh catalog.
-            j1 existing = catalog.h[KRANZ_B];
+            be existing = catalog.h[KRANZ_B];
             if (existing != null) {
-                sKranzSlot = existing.f;
-                // Re-assert i1.f = g.length: on a second readDatum pass the game
-                // resets i1.f to the m1-region count (q1:542) before this hook
-                // runs, and z0.i sizes its scratch buffer by i1.f (see below).
+                sKranzSlot = existing.e;
+                // Re-assert ae.f = g.length: on a second readDatum pass the game
+                // resets ae.f to the ee-region count (q1:542) before this hook
+                // runs, and z0.i sizes its scratch buffer by ae.f (see below).
                 catalog.f = catalog.g.length;
                 return;
             }
             if (g.length > MAX_SAFE_LENGTH) {
-                android.util.Log.w("KranzInject",
-                    "refusing: catalog length " + g.length + " exceeds safe max " + MAX_SAFE_LENGTH);
                 return;
             }
 
             // Clone template: OMEGA (cost/cap/premium-key behavior).
-            m1 template = null;
-            j1 omega = catalog.h[OMEGA_B];
-            if (omega instanceof m1) {
-                template = (m1) omega;
+            ee template = null;
+            be omega = catalog.h[OMEGA_B];
+            if (omega instanceof ee) {
+                template = (ee) omega;
             }
 
-            m1 item = new m1();
-            item.b = KRANZ_B;
-            item.g = (short) KRANZ_G;
-            item.h = 0;
-            item.e = KRANZ_G; // g | (h << 16), as i1.a() would set it
-            item.c = 0;       // no level requirement
-            item.d = 0;       // no premium requirement
-            item.k = 0;       // no upgrade variants
-            item.l = item;    // chain root = self
+            ee item = new ee();
+            item.a = KRANZ_B;
+            item.f = (short) KRANZ_G;
+            item.g = 0;
+            item.d = KRANZ_G; // g | (h << 16), as ae.a() would set it
+            item.b = 0;       // no level requirement
+            item.c = 0;       // no premium requirement
+            item.j = 0;       // no upgrade variants
+            item.k = item;    // chain root = self
+            item.l = null;
             item.m = null;
-            item.n = null;
-            item.o = true;    // offensive-weapons list (i1.b)
+            item.n = true;    // offensive-weapons list (ae.b)
             if (template != null) {
-                item.i = template.i; // cost behavior follows OMEGA
-                item.j = template.j; // cap key
-                item.q = template.q; // cap value (cap = q ^ j)
-                item.p = template.p;
+                item.h = template.h; // cost behavior follows OMEGA
+                item.i = template.i; // cap key
+                item.p = template.p; // cap value (cap = q ^ j)
+                item.o = template.o;
             } else {
+                item.h = 0;
                 item.i = 0;
-                item.j = 0;
-                item.q = 1; // cap 1 fallback
-                item.p = false;
+                item.p = 1; // cap 1 fallback
+                item.o = false;
             }
 
-            int slot = g.length; // 204 on 2.2.0 — the next free slot
-            item.f = slot;
+            int slot = g.length; // next free slot; existing slots are not shifted
+            item.e = slot;
 
-            // Extend the master array g[] (204 -> 205).
-            j1[] newG = new j1[g.length + 1];
+            // Append one entry without shifting existing slots.
+            be[] newG = new be[g.length + 1];
             System.arraycopy(g, 0, newG, 0, g.length);
             newG[slot] = item;
             catalog.g = newG;
 
-            // Join the offensive-weapons list i1.b (what R0/p1.g iterate).
-            m1[] b = catalog.b;
+            // Join the offensive-weapons list ae.b (what R0/p1.g iterate).
+            ee[] b = catalog.b;
             if (b != null) {
-                m1[] newB = new m1[b.length + 1];
+                ee[] newB = new ee[b.length + 1];
                 System.arraycopy(b, 0, newB, 0, b.length);
                 newB[b.length] = item;
                 catalog.b = newB;
@@ -218,26 +203,14 @@ public final class GameGrants {
 
             // Base-index registry + total slot count.
             catalog.h[KRANZ_B] = item;
-            // i1.f MUST equal g.length — NOT the old m1-region count + 1.
-            // o3/z0.i is the SOLE reader of i1.f: it sizes its equipment scratch
-            // buffer byte[i1.f] and indexes it by item slot. The injected item
-            // lives at slot g.length-1 (204), past the contiguous m1 region
-            // (slots 0-75), so with i1.f=77 the buffer is byte[77] and z0.i
-            // throws ArrayIndexOutOfBounds (length=77, index=204) whenever the
-            // item is placed and a fort is set up — that aborts fort-screen init
-            // and freezes the UI (device-verified). Sizing i1.f to the full
-            // catalog makes z0.i cover every slot. Side-effect-free: nothing else
-            // reads i1.f, and the arena ownership region is sized by g.length
-            // (not i1.f). The game writes i1.f=76 at q1:542, BEFORE this hook
-            // (the q1.g store, line 690), so this value sticks.
+            // ae.f must equal g.length so the fort scratch buffer covers every
+            // slot. The injected item is appended without shifting existing slots.
+            // Ownership is sized separately from ae.g.length by dc.p/je.
             catalog.f = catalog.g.length;
 
             sKranzSlot = slot;
-            android.util.Log.i("KranzInject",
-                "injected KRANZ CANNON b=" + KRANZ_B + " g=" + KRANZ_G + " slot=" + slot
-                    + " cap=" + (item.q ^ item.j) + " name=" + safeName(item));
-        } catch (Throwable t) {
-            android.util.Log.e("KranzInject", "injection failed (game unaffected)", t);
+        } catch (Throwable ignored) {
+            // State not ready; the next frame retries.
         }
     }
 
@@ -259,7 +232,7 @@ public final class GameGrants {
      * Gated on the same ready signal (q1.g != null) so it can never write
      * before slot allocation completed. No-op until injectItem succeeded.
      */
-    public static void grantKranz(o3.p1 player) {
+    public static void grantKranz(je player) {
         try {
             if (sKranzSlot < 0) {
                 return;
@@ -267,23 +240,15 @@ public final class GameGrants {
             if (player == null) {
                 return;
             }
-            o3.q1 data = player.a;
-            if (data == null || data.g == null) {
+            me data = player.a;
+            if (data == null || data.f == null) {
                 return;
             }
-            int current = c1.a.t(player.m, 6, sKranzSlot);
+            int current = ra.J(player.m, 6, sKranzSlot);
             if (current == 0) {
-                c1.a.S(player.m, 6, sKranzSlot, 1);
+                ra.a0(player.m, 6, sKranzSlot, 1);
             }
         } catch (Throwable ignored) {
-        }
-    }
-
-    private static String safeName(j1 it) {
-        try {
-            return it.getName();
-        } catch (Throwable t) {
-            return "<err:" + t.getClass().getSimpleName() + ">";
         }
     }
 }

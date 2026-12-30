@@ -1,7 +1,7 @@
-package redcon.modloader;
-
 import android.content.Context;
 import android.util.Log;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
@@ -17,8 +17,6 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 public final class RedconModLoader {
     private static final String TAG = "RedconModLoader";
@@ -32,8 +30,8 @@ public final class RedconModLoader {
      */
     public static final String MODDED_SAVE_NAME = "1_modded";
 
-    private static final IdentityHashMap<o3.z0, String> FORT_IDS = new IdentityHashMap<o3.z0, String>();
-    private static final HashMap<String, o3.z0> FORTS_BY_ID = new HashMap<String, o3.z0>();
+    private static final IdentityHashMap<y8, String> FORT_IDS = new IdentityHashMap<y8, String>();
+    private static final HashMap<String, y8> FORTS_BY_ID = new HashMap<String, y8>();
     private static final HashMap<Long, Short> CUSTOM_SPRITE_DEF_CACHE = new HashMap<Long, Short>();
 
     // Save-fort replay state — captured by the q3/b.O hook (before the fort
@@ -41,9 +39,9 @@ public final class RedconModLoader {
     // of onGameDataLoaded, when the object table and mod additions are ready.
     // PUBLIC: the smali capture in q3/b writes these from game code — private
     // fields would throw IllegalAccessError at the sput (learned the hard way).
-    public static j3.b sSavedStream;
+    public static m4 sSavedStream;
     public static int sSavedPos = -1;
-    public static o3.j1[] sSavedCatalog;
+    public static be[] sSavedCatalog;
 
     private static PrintWriter sLogWriter;
     private static boolean sInitialized = false;
@@ -120,15 +118,15 @@ public final class RedconModLoader {
         final short[] perks = new short[4];
     }
 
-    // Hook 1: called from o3.z0.readDatum(mojo.e0) right after reading the fort ID string
-    public static void onFortId(o3.z0 fort, String id) {
+    // Hook 1: called from y8.readDatum(Log) right after reading the fort ID string
+    public static void onFortId(y8 fort, String id) {
         if (fort != null && id != null && id.length() > 0) {
             FORT_IDS.put(fort, id);
             FORTS_BY_ID.put(id, fort);
         }
     }
 
-    // Hook 2: called from m3.b.l() right after mojo.f.c = fVarArr;
+    // Hook 2: called from dc.p() right after l6.b = fVarArr;
     public static void onGameDataLoaded() {
         if (sInitialized) return;
         sInitialized = true;
@@ -153,7 +151,7 @@ public final class RedconModLoader {
      * Replays the campaign's saved-fort section once the global object table
      * and mod additions are ready (called at the end of onGameDataLoaded).
      *
-     * The fort-load hook in q3/b.O runs BEFORE the object table (mojo.f.c) is
+     * The fort-load hook in o4.Z runs BEFORE the object table (l6.b) is
      * stored (smali 2890) and before mods are applied, so its first pass
      * cannot resolve fort objects — it consumes the section via
      * loadSavedForts and discards every entry, while capturing the stream,
@@ -165,7 +163,7 @@ public final class RedconModLoader {
     public static void replaySavedForts() {
         if (sSavedStream == null || sSavedPos < 0) return;
         try {
-            sSavedStream.a = sSavedPos; // rewind to the fort-section start
+            sSavedStream.b = sSavedPos; // rewind to the fort-section start
             loadSavedForts(sSavedCatalog, sSavedStream);
         } catch (Throwable t) {
             log("[ERROR] Saved-fort replay failed: " + t);
@@ -185,8 +183,8 @@ public final class RedconModLoader {
     }
 
     private static File resolveModsDir() {
-        Context ctx = mojo.Platform.C;
-        if (ctx == null) ctx = c1.a.a;
+        Context ctx = mojo.Platform.K;
+        if (ctx == null) ctx = ra.a;
         File base = null;
         if (ctx != null) {
             try {
@@ -206,7 +204,7 @@ public final class RedconModLoader {
         if (base == null) {
             // Base-game port: last-resort fallback points at the BASE game's package
             // (upstream REDMOD used net.hexage.redmod here). In practice this branch is
-            // unreachable on-device: mojo.Platform.C / c1.a.a provide the Context and
+            // unreachable on-device: mojo.Platform.K / ra.a provide the Context and
             // getExternalMediaDirs() resolves /Android/media/<this package>/mods/.
             base = new File("/sdcard/Android/media/net.hexage.redcon");
         }
@@ -245,8 +243,8 @@ public final class RedconModLoader {
      */
     public static void migrateSaveIfAbsent() {
         try {
-            Context ctx = mojo.Platform.C;
-            if (ctx == null) ctx = c1.a.a;
+            Context ctx = mojo.Platform.K;
+            if (ctx == null) ctx = ra.a;
             if (ctx == null) {
                 log("save migration: no context yet; skipping");
                 return;
@@ -520,34 +518,34 @@ public final class RedconModLoader {
         }
     }
 
-    // Exact Java port of o3.s0.Q's FortSetup layout compiler
-    private static void compileFortLayout(o3.z0 z) {
-        if (z == null || z.u > 0 || z.m == null || z.m.u == null) return;
-        m3.j[] items = z.m.u;
+    // Exact Java port of r8.Q's FortSetup layout compiler
+    private static void compileFortLayout(y8 z) {
+        if (z == null || z.t > 0 || z.l == null || z.l.t == null) return;
+        lm[] items = z.l.t;
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE;
         int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
         int turretCount = 0;
 
         for (int i = 0; i < items.length; i++) {
-            m3.j item = items[i];
-            if (item == null || item.f == null) continue;
-            m3.l node = item.f;
-            byte b = item.d;
+            lm item = items[i];
+            if (item == null || item.e == null) continue;
+            nm node = item.e;
+            byte b = item.c;
             if (b == 96) {
-                if ((node.l & 0xFFFFFF) == 0xFFFFFF) {
+                if ((node.k & 0xFFFFFF) == 0xFFFFFF) {
                     turretCount++;
                 } else {
-                    int px = (int) node.j;
-                    int py = ((int) node.k) - 48;
+                    int px = (int) node.i;
+                    int py = ((int) node.j) - 48;
                     if (px < minX) minX = px;
                     if (py < minY) minY = py;
                     if (px > maxX) maxX = px;
                     if (py > maxY) maxY = py;
                 }
-            } else if (b == 97 && node.n == 200) {
+            } else if (b == 97 && node.m == 200) {
+                z.w = (short) node.i;
                 z.x = (short) node.j;
-                z.y = (short) node.k;
-                z.z = node.f;
+                z.y = node.e;
             }
         }
         if (minX == Integer.MAX_VALUE) return;
@@ -563,12 +561,12 @@ public final class RedconModLoader {
         int mt = 0;
 
         for (int i = 0; i < items.length; i++) {
-            m3.j item = items[i];
-            if (item == null || item.f == null || item.d != 96) continue;
-            m3.l node = item.f;
-            int px = (int) node.j;
-            int py = (int) node.k;
-            int rgb = node.l & 0xFFFFFF;
+            lm item = items[i];
+            if (item == null || item.e == null || item.c != 96) continue;
+            nm node = item.e;
+            int px = (int) node.i;
+            int py = (int) node.j;
+            int rgb = node.k & 0xFFFFFF;
             if (rgb == 0xFFFFFF) {
                 if (mt < mounts.length) {
                     mounts[mt++] = (px & 0xFFFF) | ((py & 0xFFFF) << 16);
@@ -587,23 +585,23 @@ public final class RedconModLoader {
             }
         }
 
-        z.s = ox;
-        z.t = oy;
-        z.u = gw;
-        z.v = gh;
-        z.w = cells;
-        z.A = mounts;
+        z.r = ox;
+        z.s = oy;
+        z.t = gw;
+        z.u = gh;
+        z.v = cells;
+        z.z = mounts;
     }
 
-    private static void buildCustomSilhouette(o3.z0 setup, FortOverride ov) {
-        if (setup == null || setup.m == null || setup.m.u == null) return;
-        m3.i donor = setup.m;
-        m3.j[] srcItems = donor.u;
+    private static void buildCustomSilhouette(y8 setup, FortOverride ov) {
+        if (setup == null || setup.l == null || setup.l.t == null) return;
+        km donor = setup.l;
+        lm[] srcItems = donor.t;
 
-        m3.j sampleItem = null;
+        lm sampleItem = null;
         for (int i = 0; i < srcItems.length; i++) {
-            m3.j it = srcItems[i];
-            if (it != null && it.d == SCENE_ITEM_VISUAL && it.f != null && it.e != null) {
+            lm it = srcItems[i];
+            if (it != null && it.c == SCENE_ITEM_VISUAL && it.e != null && it.d != null) {
                 sampleItem = it;
                 break;
             }
@@ -614,17 +612,17 @@ public final class RedconModLoader {
         }
 
         List<SilhouettePiece> pieces = new ArrayList<SilhouettePiece>();
-        if (ov.autoSilhouette && setup.w != null && setup.u > 0 && setup.v > 0) {
-            for (int x = 0; x < setup.u; x++) {
+        if (ov.autoSilhouette && setup.v != null && setup.t > 0 && setup.u > 0) {
+            for (int x = 0; x < setup.t; x++) {
                 int topY = -1;
-                for (int y = 0; y < setup.v; y++) {
-                    if (setup.w[y * setup.u + x] != 0) {
+                for (int y = 0; y < setup.u; y++) {
+                    if (setup.v[y * setup.t + x] != 0) {
                         topY = y;
                         break;
                     }
                 }
                 if (topY < 0) continue;
-                for (int y = topY; y <= setup.v; y++) {
+                for (int y = topY; y <= setup.u; y++) {
                     SilhouettePiece p = new SilhouettePiece();
                     p.rect = 16;
                     p.w = 128;
@@ -640,26 +638,26 @@ public final class RedconModLoader {
         }
         pieces.addAll(ov.silhouettePieces);
 
-        List<m3.j> kept = new ArrayList<m3.j>(srcItems.length);
+        List<lm> kept = new ArrayList<lm>(srcItems.length);
         for (int i = 0; i < srcItems.length; i++) {
-            m3.j it = srcItems[i];
+            lm it = srcItems[i];
             if (it == null) continue;
-            if (ov.replaceSilhouette && it.d == SCENE_ITEM_VISUAL) continue;
+            if (ov.replaceSilhouette && it.c == SCENE_ITEM_VISUAL) continue;
             kept.add(it);
         }
 
-        g3.k donorDef = null;
-        if (g3.k.n != null && sampleItem.f.n >= 0 && sampleItem.f.n < g3.k.n.length) {
-            donorDef = g3.k.n[sampleItem.f.n];
+        hj donorDef = null;
+        if (hj.n != null && sampleItem.e.m >= 0 && sampleItem.e.m < hj.n.length) {
+            donorDef = hj.n[sampleItem.e.m];
         }
         if (donorDef == null) {
-            log("  [WARN] silhouette: donor SpriteDef not found in g3.k.n.");
+            log("  [WARN] silhouette: donor SpriteDef not found in hj.n.");
             return;
         }
 
-        m3.i newScene = new m3.i();
-        newScene.t = donor.t;
-        m3.j[] newChildren = new m3.j[kept.size() + pieces.size()];
+        km newScene = new km();
+        newScene.s = donor.s;
+        lm[] newChildren = new lm[kept.size() + pieces.size()];
         for (int i = 0; i < kept.size(); i++) {
             newChildren[i] = kept.get(i);
         }
@@ -673,7 +671,7 @@ public final class RedconModLoader {
             if (cachedId != null) {
                 defId = cachedId.shortValue();
             } else {
-                g3.k def = new g3.k();
+                hj def = new hj();
                 def.a = new short[] { (short) -(p.w / 2), (short) -(p.h / 2), p.rect, 0, 0, 0 };
                 def.b = donorDef.b;
                 def.c = donorDef.c;
@@ -682,47 +680,46 @@ public final class RedconModLoader {
                 def.f = donorDef.f;
                 def.g = donorDef.g;
                 def.h = donorDef.h;
-                def.i = donorDef.i;
-                int newIdx = g3.k.n.length;
-                g3.k.n = Arrays.copyOf(g3.k.n, newIdx + 1);
-                g3.k.n[newIdx] = def;
+                                int newIdx = hj.n.length;
+                hj.n = Arrays.copyOf(hj.n, newIdx + 1);
+                hj.n[newIdx] = def;
                 defId = (short) newIdx;
                 CUSTOM_SPRITE_DEF_CACHE.put(cacheKey, defId);
             }
 
-            m3.n node = new m3.n();
-            node.d = 0;
-            node.e = (short) p.z;
-            node.f = p.sx;
-            node.g = p.sy;
-            node.h = 1.0f;
-            node.i = (float) (p.rot * Math.PI / 180.0);
-            node.j = setup.s + p.x;
-            node.k = setup.t + p.y;
-            node.l = p.color;
-            node.m = 99;
-            node.n = defId;
+            pm node = new pm();
+            node.c = 0;
+            node.d = (short) p.z;
+            node.e = p.sx;
+            node.f = p.sy;
+            node.g = 1.0f;
+            node.h = (float) (p.rot * Math.PI / 180.0);
+            node.i = setup.r + p.x;
+            node.j = setup.s + p.y;
+            node.k = p.color;
+            node.l = 99;
+            node.m = defId;
             node.p = 0;
 
-            m3.j item = new m3.j();
-            item.d = SCENE_ITEM_VISUAL;
-            item.e = sampleItem.e;
-            item.f = node;
+            lm item = new lm();
+            item.c = SCENE_ITEM_VISUAL;
+            item.d = sampleItem.d;
+            item.e = node;
             newChildren[kept.size() + i] = item;
         }
-        newScene.u = newChildren;
-        setup.m = newScene;
+        newScene.t = newChildren;
+        setup.l = newScene;
         log("  Applied custom silhouette (" + pieces.size() + " pieces, replace=" + ov.replaceSilhouette + ")");
     }
 
-    private static void applyFortOverride(o3.z0 setup, FortOverride ov) {
+    private static void applyFortOverride(y8 setup, FortOverride ov) {
         log("Applying mod \"" + ov.modName + "\" to fort \"" + ov.targetId + "\"");
 
         if (ov.hasCopySceneFrom && !ov.newPlayerFort) {
-            o3.z0 donor = FORTS_BY_ID.get(ov.copySceneFrom);
-            if (donor != null && donor.m != null) {
-                setup.m = donor.m;
-                setup.u = 0;
+            y8 donor = FORTS_BY_ID.get(ov.copySceneFrom);
+            if (donor != null && donor.l != null) {
+                setup.l = donor.l;
+                setup.t = 0;
             } else {
                 log("  [WARN] copy_scene_from \"" + ov.copySceneFrom + "\" not found!");
             }
@@ -730,38 +727,38 @@ public final class RedconModLoader {
 
         compileFortLayout(setup);
 
-        if (ov.hasName) setup.d = ov.name;
-        if (ov.hasIcon) setup.f = ov.iconId;
-        else if (ov.newPlayerFort) setup.f = defaultFamilyIcon(ov.parentFamily);
+        if (ov.hasName) setup.c = ov.name;
+        if (ov.hasIcon) setup.e = ov.iconId;
+        else if (ov.newPlayerFort) setup.e = defaultFamilyIcon(ov.parentFamily);
 
-        if (ov.hasHp) { setup.g = ov.maxHp; setup.k = (short) (setup.k & ~1); }
-        if (ov.hasSoldiers) setup.h = ov.soldiers;
-        if (ov.hasAmmo) { setup.i = ov.ammo; setup.k = (short) (setup.k & ~2); }
-        if (ov.hasPower) { setup.j = ov.power; setup.k = (short) (setup.k & ~4); }
+        if (ov.hasHp) { setup.f = ov.maxHp; setup.j = (short) (setup.j & ~1); }
+        if (ov.hasSoldiers) setup.g = ov.soldiers;
+        if (ov.hasAmmo) { setup.h = ov.ammo; setup.j = (short) (setup.j & ~2); }
+        if (ov.hasPower) { setup.i = ov.power; setup.j = (short) (setup.j & ~4); }
 
         if (ov.hasGrid) {
-            int oldH = setup.v;
-            setup.w = Arrays.copyOf(ov.gridCells, ov.gridCells.length);
-            setup.u = ov.gridW;
-            setup.v = ov.gridH;
+            int oldH = setup.u;
+            setup.v = Arrays.copyOf(ov.gridCells, ov.gridCells.length);
+            setup.t = ov.gridW;
+            setup.u = ov.gridH;
             if (!ov.hasOriginY && oldH > 0 && oldH != ov.gridH) {
-                setup.t -= (ov.gridH - oldH) * 96;
+                setup.s -= (ov.gridH - oldH) * 96;
             }
         }
 
-        if (ov.hasOriginX) setup.s = ov.originX;
-        if (ov.hasOriginY) setup.t = ov.originY;
+        if (ov.hasOriginX) setup.r = ov.originX;
+        if (ov.hasOriginY) setup.s = ov.originY;
 
         if (ov.hasTurretMounts) {
             int n = ov.turretMounts.size();
             int[] arr = new int[n];
             for (int i = 0; i < n; i++) {
                 TurretMount tm = ov.turretMounts.get(i);
-                int sx = setup.s + tm.x;
-                int sy = setup.t + tm.y + 96;
+                int sx = setup.r + tm.x;
+                int sy = setup.s + tm.y + 96;
                 arr[i] = (sx & 0xFFFF) | ((sy & 0xFFFF) << 16);
             }
-            setup.A = arr;
+            setup.z = arr;
         }
 
         if (ov.hasRooms) {
@@ -776,8 +773,8 @@ public final class RedconModLoader {
                 arr[5 * i + 3] = r.flags;
                 arr[5 * i + 4] = r.extra;
             }
-            setup.o = arr;
-            setup.n = n;
+            setup.n = arr;
+            setup.m = n;
         }
 
         if (ov.hasTowers) {
@@ -788,12 +785,12 @@ public final class RedconModLoader {
                 arr[2 * i]     = t.slot;
                 arr[2 * i + 1] = t.towerGid;
             }
-            setup.q = arr;
-            setup.p = n;
+            setup.p = arr;
+            setup.o = n;
         }
 
-        if (ov.hasPerks && setup.r != null && setup.r.length >= 4) {
-            for (int i = 0; i < 4; i++) setup.r[i] = ov.perks[i];
+        if (ov.hasPerks && setup.q != null && setup.q.length >= 4) {
+            for (int i = 0; i < 4; i++) setup.q[i] = ov.perks[i];
         }
 
         if (ov.autoSilhouette || ov.replaceSilhouette || !ov.silhouettePieces.isEmpty()) {
@@ -801,7 +798,7 @@ public final class RedconModLoader {
         }
     }
 
-    private static int findFreeShopId(o3.i1 catalog, int startFrom) {
+    private static int findFreeShopId(ae catalog, int startFrom) {
         if (catalog == null || catalog.h == null) return -1;
         for (int id = startFrom; id < catalog.h.length; id++) {
             if (catalog.h[id] == null) return id;
@@ -816,10 +813,10 @@ public final class RedconModLoader {
                 new FileOutputStream(new File(modsDir, "modloader.log"), false), "UTF-8"));
         } catch (Exception ignored) {}
 
-        log("REDCON Android ModLoader v2.2.0 initialized.");
+        log("REDCON Android ModLoader initialized.");
         log("Mods dir: " + modsDir.getAbsolutePath());
         log("Captured fort IDs: " + FORTS_BY_ID.size() + ", GlobalObjectTable len=" +
-            (mojo.f.c != null ? mojo.f.c.length : 0));
+            (l6.b != null ? l6.b.length : 0));
 
         Map<String, FortOverride> overrides = new LinkedHashMap<String, FortOverride>();
         List<FortOverride> newPlayerForts = new ArrayList<FortOverride>();
@@ -871,18 +868,18 @@ public final class RedconModLoader {
         }
 
         log("Total active fort overrides: " + overrides.size() + " (new player forts: " + newPlayerForts.size() + ")");
-        if (overrides.isEmpty() || mojo.f.c == null) return;
+        if (overrides.isEmpty() || l6.b == null) return;
 
-        // 1. Materialize new player forts into GlobalObjectTable (mojo.f.c) and ShopCatalog (o3.q1.f)
+        // 1. Materialize new player forts into GlobalObjectTable (l6.b) and ShopCatalog (me.e)
         if (!newPlayerForts.isEmpty()) {
-            mojo.f[] oldTbl = mojo.f.c;
+            l6[] oldTbl = l6.b;
             int oldLen = oldTbl.length;
-            mojo.f[] newTbl = Arrays.copyOf(oldTbl, oldLen + newPlayerForts.size());
-            o3.z0 fallback = FORTS_BY_ID.get("player#raptor_a");
+            l6[] newTbl = Arrays.copyOf(oldTbl, oldLen + newPlayerForts.size());
+            y8 fallback = FORTS_BY_ID.get("player#raptor_a");
 
-            o3.i1 catalog = null;
-            if (oldLen > 410 && oldTbl[410] instanceof o3.q1) {
-                catalog = ((o3.q1) oldTbl[410]).f;
+            ae catalog = null;
+            if (oldLen > 410 && oldTbl[410] instanceof me) {
+                catalog = ((me) oldTbl[410]).e;
             }
             int nextShopSearch = 350;
 
@@ -891,23 +888,23 @@ public final class RedconModLoader {
                 int gid = oldLen + i;
                 ov.assignedGid = gid;
 
-                o3.z0 fs = new o3.z0();
-                fs.d = ov.hasName ? ov.name : ov.targetId;
-                fs.f = 45;
-                fs.k = 7;
+                y8 fs = new y8();
+                fs.c = ov.hasName ? ov.name : ov.targetId;
+                fs.e = 45;
+                fs.j = 7;
 
-                o3.z0 donor = ov.hasCopySceneFrom ? FORTS_BY_ID.get(ov.copySceneFrom) : fallback;
+                y8 donor = ov.hasCopySceneFrom ? FORTS_BY_ID.get(ov.copySceneFrom) : fallback;
                 if (donor == null) donor = fallback;
-                if (donor != null && donor.m != null) {
-                    fs.m = donor.m;
+                if (donor != null && donor.l != null) {
+                    fs.l = donor.l;
+                    fs.f = donor.f;
                     fs.g = donor.g;
                     fs.h = donor.h;
                     fs.i = donor.i;
                     fs.j = donor.j;
-                    fs.k = donor.k;
                 }
-                fs.o = new short[0];
-                fs.q = new short[0];
+                fs.n = new short[0];
+                fs.p = new short[0];
 
                 newTbl[gid] = fs;
                 FORTS_BY_ID.put(ov.targetId, fs);
@@ -923,14 +920,14 @@ public final class RedconModLoader {
                     }
                     nextShopSearch = shopId + 1;
 
-                    o3.k1 entry = new o3.k1();
-                    entry.b = shopId;
-                    entry.d = ov.price;
-                    entry.g = (short) gid;
-                    entry.i = ov.description;
+                    ce entry = new ce();
+                    entry.a = shopId;
+                    entry.c = ov.price;
+                    entry.f = (short) gid;
+                    entry.h = ov.description;
 
                     int flatIdx = catalog.g.length;
-                    entry.f = flatIdx;
+                    entry.e = flatIdx;
                     catalog.g = Arrays.copyOf(catalog.g, flatIdx + 1);
                     catalog.g[flatIdx] = entry;
                     catalog.h[shopId] = entry;
@@ -939,30 +936,30 @@ public final class RedconModLoader {
                     int targetFam = ov.parentFamily;
                     if (targetFam < 0 || targetFam >= famCnt) targetFam = 0;
 
-                    o3.k1 head = catalog.e[targetFam];
-                    o3.k1 tail = head;
+                    ce head = catalog.e[targetFam];
+                    ce tail = head;
                     short vidx = 1;
-                    while (tail.l != null) {
-                        tail = tail.l;
+                    while (tail.k != null) {
+                        tail = tail.k;
                         vidx++;
                     }
-                    entry.j = vidx;
-                    entry.e = (gid & 0xFFFF) | ((vidx & 0xFFFF) << 16);
-                    entry.k = head;
-                    tail.l = entry;
-                    head.h = (short) (vidx + 1);
+                    entry.i = vidx;
+                    entry.d = (gid & 0xFFFF) | ((vidx & 0xFFFF) << 16);
+                    entry.j = head;
+                    tail.k = entry;
+                    head.g = (short) (vidx + 1);
                     log("Added new player fort variant \"" + ov.targetId + "\" to family " +
                         targetFam + " (variant=" + vidx + ", gid=" + gid + ", shop_id=" + shopId + ")");
                 }
             }
-            mojo.f.c = newTbl;
+            l6.b = newTbl;
             log("Expanded GlobalObjectTable from " + oldLen + " to " + newTbl.length);
         }
 
         // 2. Apply overrides to existing vanilla forts
         for (FortOverride ov : overrides.values()) {
             if (ov.newPlayerFort) continue;
-            o3.z0 target = FORTS_BY_ID.get(ov.targetId);
+            y8 target = FORTS_BY_ID.get(ov.targetId);
             if (target == null) {
                 log("[WARN] Target fort \"" + ov.targetId + "\" not found!");
                 continue;
@@ -972,114 +969,114 @@ public final class RedconModLoader {
     }
 
     // -----------------------------------------------------------------------
-    // Hook 3: Safe Fort Save Loader (replaces q3.b.O fort-save loop)
+    // Safe Fort Save Loader (replaces the o4.Z fort-save loop)
     // Protects against missing shop_ids, deleted/moved modded variants, and
     // out-of-bounds rooms/turrets after resizing a modded fort!
     // -----------------------------------------------------------------------
     private static Object lookupHashObject(long key) {
-        if (key == 0L || m3.b.L == null) return null;
-        int idx = m3.b.L.a(key);
-        if (idx >= 0 && m3.b.L.g != null && idx < m3.b.L.g.length) {
-            return m3.b.L.g[idx];
+        if (key == 0L || dc.R == null) return null;
+        int idx = dc.R.a(key);
+        if (idx >= 0 && dc.R.g != null && idx < dc.R.g.length) {
+            return dc.R.g[idx];
         }
         return null;
     }
 
-    private static void discardOneSavedFort(j3.b stream) {
-        int rc = stream.c();
+    private static void discardOneSavedFort(m4 stream) {
+        int rc = stream.b();
         for (int i = 0; i < rc; i++) {
-            stream.f();
-            stream.c();
             stream.e();
+            stream.b();
+            stream.d();
         }
-        int tc = stream.c();
+        int tc = stream.b();
         for (int i = 0; i < tc; i++) {
-            stream.c();
-            stream.e();
+            stream.b();
+            stream.d();
         }
-        int pc = stream.c();
+        int pc = stream.b();
         for (int i = 0; i < pc; i++) {
-            stream.c();
-            stream.e();
+            stream.b();
+            stream.d();
         }
     }
 
-    private static void readOneSavedFort(o3.z0 fs, j3.b stream) {
-        int rc = stream.c();
-        fs.n = rc;
+    private static void readOneSavedFort(y8 fs, m4 stream) {
+        int rc = stream.b();
+        fs.m = rc;
         int rlen = rc * 5;
-        if (fs.o == null || fs.o.length < rlen) {
-            fs.o = new short[rlen];
+        if (fs.n == null || fs.n.length < rlen) {
+            fs.n = new short[rlen];
         }
         for (int i = 0; i < rc; i++) {
             int off = i * 5;
-            int xy = stream.f();
-            int lvl = stream.c();
-            Object obj = lookupHashObject(stream.e());
-            fs.o[off]     = (short) xy;
-            fs.o[off + 1] = (short) lvl;
-            fs.o[off + 2] = (obj instanceof o3.v1) ? ((o3.v1) obj).w : 0;
+            int xy = stream.e();
+            int lvl = stream.b();
+            Object obj = lookupHashObject(stream.d());
+            fs.n[off]     = (short) xy;
+            fs.n[off + 1] = (short) lvl;
+            fs.n[off + 2] = (obj instanceof tg) ? ((tg) obj).v : 0;
         }
 
-        int tc = stream.c();
-        fs.p = tc;
+        int tc = stream.b();
+        fs.o = tc;
         int tlen = tc * 2;
-        if (fs.q == null || fs.q.length < tlen) {
-            fs.q = new short[tlen];
+        if (fs.p == null || fs.p.length < tlen) {
+            fs.p = new short[tlen];
         }
         for (int i = 0; i < tc; i++) {
             int off = i * 2;
-            int slot = stream.c();
-            Object obj = lookupHashObject(stream.e());
-            fs.q[off]     = (short) slot;
-            fs.q[off + 1] = (obj instanceof o3.d2) ? ((o3.d2) obj).w : 0;
+            int slot = stream.b();
+            Object obj = lookupHashObject(stream.d());
+            fs.p[off]     = (short) slot;
+            fs.p[off + 1] = (obj instanceof zk) ? ((zk) obj).v : 0;
         }
 
-        int pc = stream.c();
-        if (fs.r != null) {
-            Arrays.fill(fs.r, (short) 0);
+        int pc = stream.b();
+        if (fs.q != null) {
+            Arrays.fill(fs.q, (short) 0);
         }
         for (int i = 0; i < pc; i++) {
-            int idx = stream.c();
-            Object obj = lookupHashObject(stream.e());
-            if (fs.r != null && idx >= 0 && idx < fs.r.length && obj instanceof o3.g1) {
-                fs.r[idx] = ((o3.g1) obj).d;
+            int idx = stream.b();
+            Object obj = lookupHashObject(stream.d());
+            if (fs.q != null && idx >= 0 && idx < fs.q.length && obj instanceof ud) {
+                fs.q[idx] = ((ud) obj).c;
             }
         }
     }
 
-    private static void sanitizeLoadedFortSave(o3.z0 fs) {
+    private static void sanitizeLoadedFortSave(y8 fs) {
         if (fs == null) return;
         compileFortLayout(fs);
-        if (fs.u <= 0 || fs.v <= 0) return;
+        if (fs.t <= 0 || fs.u <= 0) return;
 
-        if (fs.o != null && fs.n > 0) {
-            mojo.f[] tbl = mojo.f.c;
+        if (fs.n != null && fs.m > 0) {
+            l6[] tbl = l6.b;
             int keep = 0;
             int dropped = 0;
-            for (int r = 0; r < fs.n; r++) {
-                int pxy = fs.o[5 * r] & 0xFFFF;
+            for (int r = 0; r < fs.m; r++) {
+                int pxy = fs.n[5 * r] & 0xFFFF;
                 int rx = (byte) (pxy & 0xFF);
                 int ry = (byte) ((pxy >> 8) & 0xFF);
-                int rgid = fs.o[5 * r + 2] & 0xFFFF;
+                int rgid = fs.n[5 * r + 2] & 0xFFFF;
                 int rw = 1, rh = 1;
-                if (tbl != null && rgid > 0 && rgid < tbl.length && tbl[rgid] instanceof o3.v1) {
-                    o3.v1 spec = (o3.v1) tbl[rgid];
+                if (tbl != null && rgid > 0 && rgid < tbl.length && tbl[rgid] instanceof tg) {
+                    tg spec = (tg) tbl[rgid];
                     if (spec.B >= 1 && spec.B <= 4) rw = spec.B;
                     if (spec.C >= 1 && spec.C <= 4) rh = spec.C;
                 }
-                boolean valid = (rx >= 0 && ry >= 0 && rx + rw <= fs.u && ry + rh <= fs.v);
-                if (valid && fs.w != null) {
+                boolean valid = (rx >= 0 && ry >= 0 && rx + rw <= fs.t && ry + rh <= fs.u);
+                if (valid && fs.v != null) {
                     for (int dy = 0; dy < rh && valid; dy++) {
                         for (int dx = 0; dx < rw && valid; dx++) {
-                            int idx = (ry + dy) * fs.u + (rx + dx);
-                            if (idx >= fs.w.length || fs.w[idx] == 0) valid = false;
+                            int idx = (ry + dy) * fs.t + (rx + dx);
+                            if (idx >= fs.v.length || fs.v[idx] == 0) valid = false;
                         }
                     }
                 }
                 if (valid) {
                     if (keep != r) {
-                        System.arraycopy(fs.o, 5 * r, fs.o, 5 * keep, 5);
+                        System.arraycopy(fs.n, 5 * r, fs.n, 5 * keep, 5);
                     }
                     keep++;
                 } else {
@@ -1087,22 +1084,22 @@ public final class RedconModLoader {
                 }
             }
             if (dropped > 0) {
-                fs.n = keep;
+                fs.m = keep;
                 Log.w(TAG, "Stripped " + dropped + " out-of-bounds saved room(s) from \"" +
-                      FORT_IDS.get(fs) + "\" (grid " + fs.u + "x" + fs.v + ")");
+                      FORT_IDS.get(fs) + "\" (grid " + fs.t + "x" + fs.u + ")");
             }
         }
 
-        if (fs.q != null && fs.p > 0) {
-            int maxSlots = (fs.A != null) ? fs.A.length : 0;
+        if (fs.p != null && fs.o > 0) {
+            int maxSlots = (fs.z != null) ? fs.z.length : 0;
             int keep = 0;
             int dropped = 0;
-            for (int t = 0; t < fs.p; t++) {
-                int slot = fs.q[2 * t];
+            for (int t = 0; t < fs.o; t++) {
+                int slot = fs.p[2 * t];
                 if (slot >= 0 && slot < maxSlots) {
                     if (keep != t) {
-                        fs.q[2 * keep]     = fs.q[2 * t];
-                        fs.q[2 * keep + 1] = fs.q[2 * t + 1];
+                        fs.p[2 * keep]     = fs.p[2 * t];
+                        fs.p[2 * keep + 1] = fs.p[2 * t + 1];
                     }
                     keep++;
                 } else {
@@ -1110,32 +1107,32 @@ public final class RedconModLoader {
                 }
             }
             if (dropped > 0) {
-                fs.p = keep;
+                fs.o = keep;
                 Log.w(TAG, "Stripped " + dropped + " out-of-bounds saved turret(s) from \"" +
                       FORT_IDS.get(fs) + "\"");
             }
         }
     }
 
-    public static void loadSavedForts(o3.j1[] byShopId, j3.b stream) {
+    public static void loadSavedForts(be[] byShopId, m4 stream) {
         if (stream == null) return;
-        int fortCount = stream.c();
-        mojo.f[] tbl = mojo.f.c;
+        int fortCount = stream.b();
+        l6[] tbl = l6.b;
         for (int i = 0; i < fortCount; i++) {
-            int shopId = stream.f();
-            int mask = stream.g() & 0xFF;
+            int shopId = stream.e();
+            int mask = stream.f() & 0xFF;
             int remaining = mask;
 
-            o3.k1 entry = (byShopId != null && shopId >= 0 && shopId < byShopId.length && byShopId[shopId] instanceof o3.k1)
-                ? (o3.k1) byShopId[shopId] : null;
-            o3.k1 cur = (entry != null) ? entry.k : null;
+            ce entry = (byShopId != null && shopId >= 0 && shopId < byShopId.length && byShopId[shopId] instanceof ce)
+                ? (ce) byShopId[shopId] : null;
+            ce cur = (entry != null) ? entry.j : null;
             while (cur != null) {
-                int vidx = cur.j;
+                int vidx = cur.i;
                 if (vidx >= 0 && vidx < 8 && (remaining & (1 << vidx)) != 0) {
                     remaining &= ~(1 << vidx);
-                    int gid = cur.g & 0xFFFF;
-                    o3.z0 fs = (tbl != null && gid < tbl.length && tbl[gid] instanceof o3.z0)
-                        ? (o3.z0) tbl[gid] : null;
+                    int gid = cur.f & 0xFFFF;
+                    y8 fs = (tbl != null && gid < tbl.length && tbl[gid] instanceof y8)
+                        ? (y8) tbl[gid] : null;
                     if (fs != null) {
                         readOneSavedFort(fs, stream);
                         sanitizeLoadedFortSave(fs);
@@ -1143,7 +1140,7 @@ public final class RedconModLoader {
                         discardOneSavedFort(stream);
                     }
                 }
-                cur = cur.l;
+                cur = cur.k;
             }
 
             if (remaining != 0) {

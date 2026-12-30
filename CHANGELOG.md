@@ -1,3 +1,9 @@
+## [1.6.0-dev.3](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.6.0-dev.2...v1.6.0-dev.3) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* update scene-item constants ([bae3903](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/bae390367292173f83c28b12535d8e1c6139c0fa))
+
 ## [1.6.0-dev.2](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.6.0-dev.1...v1.6.0-dev.2) (2026-12-30)
 
 ### ✨ New Features

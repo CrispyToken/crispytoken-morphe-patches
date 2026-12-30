@@ -1,3 +1,9 @@
+## [1.6.0-dev.2](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.6.0-dev.1...v1.6.0-dev.2) (2026-12-30)
+
+### ✨ New Features
+
+* preliminary support for version 2.3.2 ([ba83d43](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/ba83d434a765f45a068684f211c0830f8997b37b))
+
 ## [1.6.0-dev.1](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.5.1...v1.6.0-dev.1) (2026-12-22)
 
 ### ✨ New Features

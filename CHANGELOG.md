@@ -1,3 +1,9 @@
+## [1.6.0-dev.4](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.6.0-dev.3...v1.6.0-dev.4) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* incorrect declaration ([db8b563](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/db8b563550a18b8d59ae627a29b51614e1451f5c))
+
 ## [1.6.0-dev.3](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.6.0-dev.2...v1.6.0-dev.3) (2026-12-30)
 
 ### 🐛 Bug Fixes

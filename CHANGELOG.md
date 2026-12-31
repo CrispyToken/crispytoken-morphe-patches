@@ -1,3 +1,9 @@
+## [1.7.0-dev.1](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.6.0...v1.7.0-dev.1) (2026-12-31)
+
+### ✨ New Features
+
+* free weapon placement ([fd0d0ba](https://github.com/CrispyToken/crispytoken-morphe-patches/commit/fd0d0ba3e538ce910536295a2d587d23c5ec9ec6))
+
 ## [1.6.0](https://github.com/CrispyToken/crispytoken-morphe-patches/compare/v1.5.1...v1.6.0) (2026-12-30)
 
 ### ✨ New Features

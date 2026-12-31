@@ -208,3 +208,12 @@ object GameSaveWriterFingerprint : Fingerprint(
     returnType = "V",
     parameters = emptyList(),
 )
+
+/** o3/o.c(IILo3/v1;)Z relational placement validator -> g4/c(IILtg;)Z. */
+object PlacementRulesFingerprint : Fingerprint(
+    definingClass = "Lg4;",
+    name = "c",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "Z",
+    parameters = listOf("I", "I", "Ltg;"),
+)

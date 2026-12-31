@@ -30,6 +30,33 @@
       "options": []
     },
     {
+      "name": "Free weapon placement",
+      "description": "Removes relational room and weapon placement restrictions. Empty cells and compatible slot types are still required. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "net.hexage.redcon",
+          "name": "REDCON",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#BC2024",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "2.3.2",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Infinite credits",
       "description": "Pins your credit balance at the chosen number. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
       "default": false,

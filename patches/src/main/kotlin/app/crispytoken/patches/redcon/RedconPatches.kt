@@ -734,3 +734,34 @@ val allPerksPatch = patch(
         )
     }
 }
+
+/**
+ * Removes relational room and weapon placement restrictions while retaining the grid bounds,
+ * occupied-cell, and slot-compatibility checks in g4.b(). The relational validator g4.c()
+ * is called only by g4.b(), including its existing-room recheck, so returning true disables
+ * those restrictions without changing save files or the underlying rule data.
+ */
+val freePlacementPatch = patch(
+    name = "Free weapon placement",
+    description = "Removes relational room and weapon placement restrictions. Empty cells and compatible slot types are still required. Creates a copy of your unpatched save which is used while any patches are active. Remove all patches to restore your old save.",
+    default = false,
+) {
+    extendWith("extensions/extension.mpe")
+    compatibleWith(COMPATIBILITY_REDCON)
+
+    execute {
+        applyInstallGateBypass()
+        applySaveIsolation()
+
+        // g4.c has 31 registers and v0 is a declared local. The early return makes the
+        // original relational-validator body unreachable; g4.b() still performs its basic
+        // bounds, occupancy, and slot-mask checks before calling it.
+        PlacementRulesFingerprint.method.addInstructions(
+            0,
+            """
+                const/4 v0, 0x1
+                return v0
+            """.trimIndent(),
+        )
+    }
+}
